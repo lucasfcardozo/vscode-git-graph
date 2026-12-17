@@ -33,6 +33,7 @@ const SVG_ICONS = {
 	arrowUp: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><path fill-rule="evenodd" d="M6,13L6,3.9L2.7,7.2L1.3,5.8L7,0.1L12.7,5.8L11.3,7.2L8,3.9L8,13L6,13z"/></svg>',
 	cdv: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><path fill-rule="evenodd" d="M0,2V3.5H2V2ZM3.5,2V3.5H14V2ZM0,5v7H14V5Zm1,1.5h5.5v4H1Zm6.5,0H13v4H7.5Z"/></svg>',
 	close: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><path fill-rule="evenodd" d="M3.8,2.4L2.4,3.8L5.7,7L2.4,10.2L3.8,11.6L7,8.3L10.2,11.6L11.6,10.2L8.3,7L11.6,3.8L10.2,2.4L7,5.7L3.8,2.4z"/></svg>',
+	worktree: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="16" viewBox="0 0 14 16"><path fill-rule="evenodd" d="M1 3.5C1 2.67 1.67 2 2.5 2h3.17c.33 0 .64.16.83.43l.84 1.07H11.5c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5h-9C1.67 13.5 1 12.83 1 12V3.5zm1.3.3v8.4h9.4V5.3H6.9L6 4.1H2.3z"/></svg>',
 	failed: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13"><path fill-rule="evenodd" d="M 6.5,0 A 6.5,6.5 0 0 0 0,6.5 6.5,6.5 0 0 0 6.5,13 6.5,6.5 0 0 0 13,6.5 6.5,6.5 0 0 0 6.5,0 Z M 4.1,2.54 6.5,4.95 8.9,2.54 10.46,4.1 8.05,6.5 10.46,8.9 8.9,10.46 6.5,8.05 4.1,10.46 2.54,8.9 4.95,6.5 2.54,4.1 Z"/></svg>',
 	fileList: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M 2,3 V 4.5 H 4 V 3 Z M 5.5,3 V 4.5 H 18 V 3 Z M 2,7 V 8.5 H 4 V 7 Z M 5.5,7 V 8.5 H 18 V 7 Z M 2,11 v 1.5 H 4 V 11 Z m 3.5,0 v 1.5 H 18 V 11 Z M 2,15 v 1.5 H 4 V 15 Z m 3.5,0 v 1.5 H 18 V 15 Z"/></svg>',
 	fileTree: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M 2,3 V 4.5 H 4 V 3 Z M 5.5,3 V 4.5 H 14 V 3 Z M 4,7 V 8.5 H 6 V 7 Z M 7.5,7 V 8.5 H 16 V 7 Z M 6,11 v 1.5 H 8 V 11 Z m 3.5,0 v 1.5 H 18 V 11 Z M 4,15 v 1.5 H 6 V 15 Z m 3.5,0 v 1.5 H 16 V 15 Z"/></svg>',
@@ -65,6 +66,7 @@ const ELLIPSIS = '&#8230;';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const UNCOMMITTED = '*';
 const SHOW_ALL_BRANCHES = '';
+const WORKTREE_FORCE_REMOVE_INFO = 'Removes the worktree even if it has modified or untracked files, which are lost.';
 
 const COLUMN_HIDDEN = -100;
 const COLUMN_AUTO = -101;
@@ -223,6 +225,56 @@ function getSortedRepositoryPaths(repos: GG.GitRepoSet, order: GG.RepoDropdownOr
 
 
 /* HTML Escape / Unescape */
+
+/**
+ * Is the hash the "Uncommitted Changes" row of the repository (`*`) or of a linked worktree (`*<path>`).
+ * @param hash The commit hash.
+ */
+function isUncommitted(hash: string) {
+	return hash.charAt(0) === UNCOMMITTED;
+}
+
+/**
+ * Get the hash an "Uncommitted Changes" row is requested from Git with (the worktree it belongs to is requested as the repository instead).
+ * @param hash The commit hash.
+ */
+function normalizeUncommittedHash(hash: string) {
+	return isUncommitted(hash) ? UNCOMMITTED : hash;
+}
+
+/**
+ * Get a key that is equal for equal worktrees, used to detect when worktree badges need to be rendered again.
+ * @param worktrees The path of the linked worktree each branch is checked out in.
+ */
+function getWorktreesKey(worktrees: GG.GitWorktrees) {
+	return Object.keys(worktrees).sort().map((branch) => branch + '\n' + worktrees[branch]).join('\n\n');
+}
+
+/**
+ * Get the name displayed for a worktree (the name of its folder).
+ * @param worktreePath The path of the worktree.
+ */
+function getWorktreeName(worktreePath: string) {
+	const parts = worktreePath.split('/').filter((part) => part !== '');
+	return parts.length > 0 ? parts[parts.length - 1] : worktreePath;
+}
+
+/**
+ * Generate the HTML of the badge identifying a worktree.
+ * @param worktreePath The path of the worktree.
+ */
+function generateWorktreeBadgeHtml(worktreePath: string) {
+	return '<span class="gitRefWorktree" title="Worktree: ' + escapeHtml(worktreePath) + '">' + SVG_ICONS.worktree + escapeHtml(getWorktreeName(worktreePath)) + '</span>';
+}
+
+/**
+ * Get the path of the worktree an "Uncommitted Changes" row belongs to.
+ * @param hash The commit hash.
+ * @returns The path of the worktree, or NULL if the row belongs to the repository itself.
+ */
+function uncommittedWorktreePath(hash: string) {
+	return hash.length > UNCOMMITTED.length ? hash.substring(UNCOMMITTED.length) : null;
+}
 
 /**
  * Escape HTML in the specified string.

@@ -12,7 +12,7 @@ import * as path from 'path';
 import { ConfigurationChangeEvent } from 'vscode';
 import { DataSource, GitConfigKey, buildInteractiveRebaseEditorQueue } from '../src/dataSource';
 import { Logger } from '../src/logger';
-import { CommitOrdering, GitConfigLocation, GitPushBranchMode, GitResetMode, GitSignature, GitSignatureStatus, MergeActionOn, RebaseActionOn, TagType } from '../src/types';
+import { CommitOrdering, GitConfigLocation, GitFileStatus, GitPushBranchMode, GitResetMode, GitSignature, GitSignatureStatus, MergeActionOn, RebaseActionOn, TagType } from '../src/types';
 import * as utils from '../src/utils';
 import { EventEmitter } from '../src/utils/event';
 
@@ -157,6 +157,7 @@ describe('DataSource', () => {
 				'0fc3e571c275213de2b3bca9c85e852323056121XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb9157723d0856bd828800ff185ee72658ee51d19f d45009bc4224537e97b0e52883ea7ae657928fcf 9d81ce0a6cf64b6651bacd7a6c3a6ca90fd63235XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbrefs/stash@{1}XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbTest AuthorXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbtest@mhutchie.comXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb1592135134XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbWIP on master: 9157723 y\n'
 			);
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, []);
@@ -188,6 +189,7 @@ describe('DataSource', () => {
 						untrackedFilesHash: '9d81ce0a6cf64b6651bacd7a6c3a6ca90fd63235'
 					}
 				],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '-a', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -204,6 +206,7 @@ describe('DataSource', () => {
 			mockGitSuccessOnce('origin\n');
 			mockGitSuccessOnce('\n');
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', false, true, []);
@@ -214,6 +217,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -233,6 +237,7 @@ describe('DataSource', () => {
 			vscode.mockExtensionSettingReturnValue('date.type', 'Commit Date');
 			vscode.mockExtensionSettingReturnValue('repository.useMailmap', false);
 			vscode.mockExtensionSettingReturnValue('repository.commits.showSignatureStatus', false);
+			mockGitSuccessOnce();
 
 			// Run
 			onDidChangeConfiguration.emit({
@@ -246,6 +251,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -265,6 +271,7 @@ describe('DataSource', () => {
 			vscode.mockExtensionSettingReturnValue('date.type', 'Commit Date');
 			vscode.mockExtensionSettingReturnValue('repository.useMailmap', false);
 			vscode.mockExtensionSettingReturnValue('repository.commits.showSignatureStatus', false);
+			mockGitSuccessOnce();
 
 			// Run
 			onDidChangeConfiguration.emit({
@@ -278,6 +285,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -297,6 +305,7 @@ describe('DataSource', () => {
 			vscode.mockExtensionSettingReturnValue('date.type', 'Author Date');
 			vscode.mockExtensionSettingReturnValue('repository.useMailmap', true);
 			vscode.mockExtensionSettingReturnValue('repository.commits.showSignatureStatus', false);
+			mockGitSuccessOnce();
 
 			// Run
 			onDidChangeConfiguration.emit({
@@ -310,6 +319,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -329,6 +339,7 @@ describe('DataSource', () => {
 			vscode.mockExtensionSettingReturnValue('date.type', 'Author Date');
 			vscode.mockExtensionSettingReturnValue('useMailmap', true);
 			vscode.mockExtensionSettingReturnValue('repository.commits.showSignatureStatus', false);
+			mockGitSuccessOnce();
 
 			// Run
 			onDidChangeConfiguration.emit({
@@ -342,6 +353,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -356,6 +368,7 @@ describe('DataSource', () => {
 				'  master\n'
 			);
 			mockGitSuccessOnce('origin\n');
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, false, []);
@@ -366,11 +379,13 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '-a', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['remote'], expect.objectContaining({ cwd: '/path/to/repo' }));
-			expect(spyOnSpawn).toHaveBeenCalledTimes(2);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'list', '--porcelain'], expect.objectContaining({ cwd: '/path/to/repo' }));
+			expect(spyOnSpawn).toHaveBeenCalledTimes(3);
 		});
 
 		it('Should return the repository info (hidden remote and an invalid branch)', async () => {
@@ -385,6 +400,7 @@ describe('DataSource', () => {
 			mockGitSuccessOnce('origin\n');
 			mockGitSuccessOnce('\n');
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, ['origin']);
@@ -395,6 +411,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '-a', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -414,6 +431,7 @@ describe('DataSource', () => {
 			mockGitSuccessOnce('origin\n');
 			mockGitSuccessOnce('\n');
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', false);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, []);
@@ -424,6 +442,7 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
 				error: null
 			});
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['branch', '-a', '--no-color'], expect.objectContaining({ cwd: '/path/to/repo' }));
@@ -437,6 +456,7 @@ describe('DataSource', () => {
 			mockGitSuccessOnce('origin\n');
 			mockGitSuccessOnce('\n');
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, []);
@@ -447,6 +467,7 @@ describe('DataSource', () => {
 				head: null,
 				remotes: [],
 				stashes: [],
+				worktrees: {},
 				error: 'error message'
 			});
 		});
@@ -460,6 +481,7 @@ describe('DataSource', () => {
 			mockGitThrowingErrorOnce();
 			mockGitSuccessOnce('\n');
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, []);
@@ -470,6 +492,7 @@ describe('DataSource', () => {
 				head: null,
 				remotes: [],
 				stashes: [],
+				worktrees: {},
 				error: 'error message'
 			});
 		});
@@ -483,6 +506,7 @@ describe('DataSource', () => {
 			mockGitSuccessOnce('origin\n');
 			mockGitThrowingErrorOnce();
 			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+			mockGitSuccessOnce();
 
 			// Run
 			const result = await dataSource.getRepoInfo('/path/to/repo', true, true, []);
@@ -493,6 +517,78 @@ describe('DataSource', () => {
 				head: 'develop',
 				remotes: ['origin'],
 				stashes: [],
+				worktrees: {},
+				error: null
+			});
+		});
+
+		it('Should return the branches checked out in linked worktrees', async () => {
+			// Setup
+			mockGitSuccessOnce(
+				'* develop\n' +
+				'  feature-1\n' +
+				'  feature-2\n'
+			);
+			mockGitSuccessOnce('origin\n');
+			mockGitSuccessOnce(
+				'worktree /path/to/repo\n' +
+				'HEAD 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b\n' +
+				'branch refs/heads/develop\n' +
+				'\n' +
+				'worktree /path/to/worktree-1\n' +
+				'HEAD 2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c\n' +
+				'branch refs/heads/feature-1\n' +
+				'\n' +
+				'worktree /path/to/worktree-2\n' +
+				'HEAD 3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d\n' +
+				'detached\n' +
+				'\n' +
+				'worktree /path/to/worktree-3\n' +
+				'HEAD 4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e\n' +
+				'branch refs/heads/feature-2\n' +
+				'locked\n' +
+				'\n'
+			);
+			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+
+			// Run
+			const result = await dataSource.getRepoInfo('/path/to/repo', false, false, []);
+
+			// Assert
+			expect(result).toStrictEqual({
+				branches: ['develop', 'feature-1', 'feature-2'],
+				head: 'develop',
+				remotes: ['origin'],
+				stashes: [],
+				worktrees: {
+					'feature-1': '/path/to/worktree-1',
+					'feature-2': '/path/to/worktree-3'
+				},
+				error: null
+			});
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'list', '--porcelain'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return no worktrees when getting worktrees throws an error', async () => {
+			// Setup
+			mockGitSuccessOnce(
+				'* develop\n' +
+				'  master\n'
+			);
+			mockGitSuccessOnce('origin\n');
+			mockGitThrowingErrorOnce();
+			vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+
+			// Run
+			const result = await dataSource.getRepoInfo('/path/to/repo', false, false, []);
+
+			// Assert
+			expect(result).toStrictEqual({
+				branches: ['develop', 'master'],
+				head: 'develop',
+				remotes: ['origin'],
+				stashes: [],
+				worktrees: {},
 				error: null
 			});
 		});
@@ -833,7 +929,8 @@ describe('DataSource', () => {
 				moreCommitsAvailable: false,
 				error: null
 			});
-			expect(spyOnSpawn).toHaveBeenCalledTimes(2);
+			expect(spyOnSpawn).toHaveBeenCalledTimes(3);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'list', '--porcelain'], expect.objectContaining({ cwd: '/path/to/repo' }));
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--max-count=301', '--format=%HXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb%PXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb%anXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb%aeXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb%atXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb%s', '--date-order', '--branches', '--tags', '--remotes', 'HEAD', '--'], expect.objectContaining({ cwd: '/path/to/repo' }));
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['show-ref', '-d', '--head'], expect.objectContaining({ cwd: '/path/to/repo' }));
 		});
@@ -2382,6 +2479,147 @@ describe('DataSource', () => {
 				error: 'error message'
 			});
 		});
+
+		describe('worktrees', () => {
+			const sep = 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb';
+			const hashA = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', hashB = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c';
+			const worktreeList = (head: string) =>
+				'worktree /path/to/repo\nHEAD ' + hashA + '\nbranch refs/heads/master\n\n' +
+				'worktree /path/to/worktree\nHEAD ' + head + '\nbranch refs/heads/feature\n';
+
+			const mockRepoWithWorktree = (worktreeListOutput: string | null) => {
+				mockGitSuccessOnce(
+					hashA + sep + hashB + sep + 'Test Name' + sep + 'test@mhutchie.com' + sep + '1587559258' + sep + 'Commit Message 2\n' +
+					hashB + sep + sep + 'Test Name' + sep + 'test@mhutchie.com' + sep + '1587559257' + sep + 'Commit Message 1\n'
+				);
+				mockGitSuccessOnce(
+					hashA + ' HEAD\n' +
+					hashA + ' refs/heads/master\n' +
+					hashB + ' refs/heads/feature\n'
+				);
+				mockGitSuccessOnce('M modified.txt\n');
+				if (worktreeListOutput === null) {
+					mockGitThrowingErrorOnce('worktree list is not supported');
+				} else {
+					mockGitSuccessOnce(worktreeListOutput);
+				}
+				vscode.mockExtensionSettingReturnValue('repository.showCommitsOnlyReferencedByTags', true);
+				vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+				vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', true);
+				vscode.mockExtensionSettingReturnValue('repository.showUntrackedFiles', true);
+				date.setCurrentTime(1587559259);
+			};
+
+			it('Should add an uncommitted changes row above the tip of a worktree with changes', async () => {
+				// Setup
+				mockRepoWithWorktree(worktreeList(hashB));
+				mockGitSuccessOnce('M modified.txt\n');
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', null, 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.error).toBe(null);
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual(['*', hashA, '*/path/to/worktree', hashB]);
+				expect(result.commits[2]).toStrictEqual({
+					hash: '*/path/to/worktree',
+					parents: [hashB],
+					author: '*',
+					email: '',
+					date: 1587559259,
+					message: 'Uncommitted Changes (1)',
+					heads: [],
+					tags: [],
+					remotes: [],
+					stash: null,
+					worktree: { path: '/path/to/worktree', name: 'worktree' }
+				});
+				expect(spyOnSpawn).toHaveBeenCalledTimes(5);
+				expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'list', '--porcelain'], expect.objectContaining({ cwd: '/path/to/repo' }));
+				expect(spyOnSpawn).toHaveBeenLastCalledWith('/path/to/git', ['status', '--untracked-files=all', '--porcelain'], expect.objectContaining({ cwd: '/path/to/worktree' }));
+			});
+
+			it('Should not add a row for a worktree without changes', async () => {
+				// Setup
+				mockRepoWithWorktree(worktreeList(hashB));
+				mockGitSuccessOnce('');
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', null, 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual(['*', hashA, hashB]);
+				expect(spyOnSpawn).toHaveBeenLastCalledWith('/path/to/git', ['status', '--untracked-files=all', '--porcelain'], expect.objectContaining({ cwd: '/path/to/worktree' }));
+			});
+
+			it('Should place the row above the checked out commit of a detached worktree', async () => {
+				// Setup
+				mockRepoWithWorktree(
+					'worktree /path/to/repo\nHEAD ' + hashA + '\nbranch refs/heads/master\n\n' +
+					'worktree /path/to/detached\nHEAD ' + hashB + '\ndetached\n'
+				);
+				mockGitSuccessOnce('?? new.txt\nM modified.txt\n');
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', null, 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual(['*', hashA, '*/path/to/detached', hashB]);
+				expect(result.commits[2].message).toBe('Uncommitted Changes (2)');
+				expect(result.commits[2].worktree).toStrictEqual({ path: '/path/to/detached', name: 'detached' });
+			});
+
+			it('Should not fail when the worktrees cannot be listed', async () => {
+				// Setup
+				mockRepoWithWorktree(null);
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', null, 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.error).toBe(null);
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual(['*', hashA, hashB]);
+				expect(spyOnSpawn).toHaveBeenCalledTimes(4);
+			});
+
+			it('Should add the row of a worktree when the HEAD of the repository is not displayed', async () => {
+				// Setup
+				mockGitSuccessOnce(hashB + sep + sep + 'Test Name' + sep + 'test@mhutchie.com' + sep + '1587559257' + sep + 'Commit Message 1\n');
+				mockGitSuccessOnce(hashA + ' HEAD\n' + hashA + ' refs/heads/master\n' + hashB + ' refs/heads/feature\n');
+				mockGitSuccessOnce(worktreeList(hashB));
+				mockGitSuccessOnce('M modified.txt\n');
+				vscode.mockExtensionSettingReturnValue('repository.showCommitsOnlyReferencedByTags', true);
+				vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+				vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', true);
+				vscode.mockExtensionSettingReturnValue('repository.showUntrackedFiles', true);
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', ['feature'], 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual(['*/path/to/worktree', hashB]);
+				expect(spyOnSpawn).toHaveBeenLastCalledWith('/path/to/git', ['status', '--untracked-files=all', '--porcelain'], expect.objectContaining({ cwd: '/path/to/worktree' }));
+			});
+
+			it('Should not read the worktrees when showUncommittedChanges === FALSE', async () => {
+				// Setup
+				mockGitSuccessOnce(
+					hashA + sep + hashB + sep + 'Test Name' + sep + 'test@mhutchie.com' + sep + '1587559258' + sep + 'Commit Message 2\n' +
+					hashB + sep + sep + 'Test Name' + sep + 'test@mhutchie.com' + sep + '1587559257' + sep + 'Commit Message 1\n'
+				);
+				mockGitSuccessOnce(hashA + ' HEAD\n' + hashA + ' refs/heads/master\n' + hashB + ' refs/heads/feature\n');
+				vscode.mockExtensionSettingReturnValue('repository.showCommitsOnlyReferencedByTags', true);
+				vscode.mockExtensionSettingReturnValue('repository.showRemoteHeads', true);
+				vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', false);
+
+				// Run
+				const result = await dataSource.getCommits('/path/to/repo', null, 300, true, true, false, false, CommitOrdering.Date, ['origin'], [], []);
+
+				// Assert
+				expect(result.commits.map((commit) => commit.hash)).toStrictEqual([hashA, hashB]);
+				expect(spyOnSpawn).toHaveBeenCalledTimes(2);
+			});
+		});
 	});
 
 	describe('getConfig', () => {
@@ -3787,6 +4025,131 @@ describe('DataSource', () => {
 			// Assert
 			expect(errorMessage).toBe('error message');
 			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['show', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b:subdirectory/file.txt'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+	});
+
+	describe('getFileHistory', () => {
+		const sep = 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb';
+		const expectedArgs = ['--literal-pathspecs', '-c', 'log.showSignature=false', 'log', '--follow', '--no-merges', '-z', '--max-count=300', '--format=%H' + sep + '%an' + sep + '%at' + sep + '%s', '--name-status', '--', 'subdirectory/new name.txt'];
+
+		it('Should return the modified, renamed and added commits of the file', async () => {
+			// Setup
+			mockGitSuccessOnce([
+				'3333333333333333333333333333333333333333' + sep + 'Test Author' + sep + '1587559260' + sep + 'Edit file', '\nM', 'subdirectory/new name.txt',
+				'2222222222222222222222222222222222222222' + sep + 'Test Author' + sep + '1587559259' + sep + 'Rename file', '\nR100', 'subdirectory/old.txt', 'subdirectory/new name.txt',
+				'1111111111111111111111111111111111111111' + sep + 'Other Author' + sep + '1587559258' + sep + 'Add file', '\nA', 'subdirectory/old.txt',
+				''
+			].join('\0'));
+
+			// Run
+			const result = await dataSource.getFileHistory('/path/to/repo', 'subdirectory/new name.txt', 300);
+
+			// Assert
+			expect(result).toStrictEqual([
+				{ hash: '3333333333333333333333333333333333333333', author: 'Test Author', date: 1587559260, subject: 'Edit file', status: GitFileStatus.Modified, oldFilePath: 'subdirectory/new name.txt', newFilePath: 'subdirectory/new name.txt' },
+				{ hash: '2222222222222222222222222222222222222222', author: 'Test Author', date: 1587559259, subject: 'Rename file', status: GitFileStatus.Renamed, oldFilePath: 'subdirectory/old.txt', newFilePath: 'subdirectory/new name.txt' },
+				{ hash: '1111111111111111111111111111111111111111', author: 'Other Author', date: 1587559258, subject: 'Add file', status: GitFileStatus.Added, oldFilePath: 'subdirectory/old.txt', newFilePath: 'subdirectory/old.txt' }
+			]);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', expectedArgs, expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return a deleted commit, and skip a commit without a status', async () => {
+			// Setup
+			mockGitSuccessOnce([
+				'2222222222222222222222222222222222222222' + sep + 'Test Author' + sep + '1587559259' + sep + 'Delete file', '\nD', 'subdirectory/new name.txt',
+				'1111111111111111111111111111111111111111' + sep + 'Test Author' + sep + '1587559258' + sep + 'No status',
+				''
+			].join('\0'));
+
+			// Run
+			const result = await dataSource.getFileHistory('/path/to/repo', 'subdirectory/new name.txt', 300);
+
+			// Assert
+			expect(result).toStrictEqual([
+				{ hash: '2222222222222222222222222222222222222222', author: 'Test Author', date: 1587559259, subject: 'Delete file', status: GitFileStatus.Deleted, oldFilePath: 'subdirectory/new name.txt', newFilePath: 'subdirectory/new name.txt' }
+			]);
+		});
+
+		it('Should return an empty history for a file without commits', async () => {
+			// Setup
+			mockGitSuccessOnce('');
+
+			// Run
+			const result = await dataSource.getFileHistory('/path/to/repo', 'subdirectory/new name.txt', 300);
+
+			// Assert
+			expect(result).toStrictEqual([]);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', expectedArgs, expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return an error message thrown by git', async () => {
+			// Setup
+			mockGitThrowingErrorOnce();
+			let errorMessage = null;
+
+			// Run
+			await dataSource.getFileHistory('/path/to/repo', 'subdirectory/new name.txt', 300).catch((error) => errorMessage = error);
+
+			// Assert
+			expect(errorMessage).toBe('error message');
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', expectedArgs, expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+	});
+
+	describe('getRefNames', () => {
+		it('Should return the branches, remote branches and tags, without remote HEADs', async () => {
+			// Setup
+			mockGitSuccessOnce('refs/heads/feature/x\nrefs/heads/main\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/main\nrefs/tags/v1.0.0\n');
+
+			// Run
+			const result = await dataSource.getRefNames('/path/to/repo');
+
+			// Assert
+			expect(result).toStrictEqual([
+				{ name: 'feature/x', kind: 'branch' },
+				{ name: 'main', kind: 'branch' },
+				{ name: 'origin/main', kind: 'remote' },
+				{ name: 'v1.0.0', kind: 'tag' }
+			]);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return an error message thrown by git', async () => {
+			// Setup
+			mockGitThrowingErrorOnce();
+			let errorMessage = null;
+
+			// Run
+			await dataSource.getRefNames('/path/to/repo').catch((error) => errorMessage = error);
+
+			// Assert
+			expect(errorMessage).toBe('error message');
+		});
+	});
+
+	describe('hasChangesAgainstHead', () => {
+		it('Should return TRUE when the file differs from HEAD', async () => {
+			// Setup
+			mockGitSuccessOnce('subdirectory/file.txt\n');
+
+			// Run
+			const result = await dataSource.hasChangesAgainstHead('/path/to/repo', 'subdirectory/file.txt');
+
+			// Assert
+			expect(result).toBe(true);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['--literal-pathspecs', 'diff', '--name-only', 'HEAD', '--', 'subdirectory/file.txt'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return FALSE when the file matches HEAD', async () => {
+			// Setup
+			mockGitSuccessOnce('');
+
+			// Run
+			const result = await dataSource.hasChangesAgainstHead('/path/to/repo', 'subdirectory/file.txt');
+
+			// Assert
+			expect(result).toBe(false);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['--literal-pathspecs', 'diff', '--name-only', 'HEAD', '--', 'subdirectory/file.txt'], expect.objectContaining({ cwd: '/path/to/repo' }));
 		});
 	});
 
@@ -5355,6 +5718,43 @@ describe('DataSource', () => {
 
 			// Assert
 			expect(result).toBe('error message');
+		});
+	});
+
+	describe('removeWorktree', () => {
+		it('Should remove the worktree', async () => {
+			// Setup
+			mockGitSuccessOnce();
+
+			// Run
+			const result = await dataSource.removeWorktree('/path/to/repo', '/path/to/worktree', false);
+
+			// Assert
+			expect(result).toBe(null);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'remove', '/path/to/worktree'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should force remove the worktree', async () => {
+			// Setup
+			mockGitSuccessOnce();
+
+			// Run
+			const result = await dataSource.removeWorktree('/path/to/repo', '/path/to/worktree', true);
+
+			// Assert
+			expect(result).toBe(null);
+			expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['worktree', 'remove', '--force', '/path/to/worktree'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return an error message thrown by git', async () => {
+			// Setup
+			mockGitThrowingErrorOnce('fatal: \'/path/to/worktree\' contains modified or untracked files, use --force to delete it');
+
+			// Run
+			const result = await dataSource.removeWorktree('/path/to/repo', '/path/to/worktree', false);
+
+			// Assert
+			expect(result).toBe('fatal: \'/path/to/worktree\' contains modified or untracked files, use --force to delete it');
 		});
 	});
 

@@ -8,7 +8,8 @@ import { CodeReviewData, CodeReviews, ExtensionState } from './extensionState';
 import { GitGraphView } from './gitGraphView';
 import { Logger } from './logger';
 import { RepoManager } from './repoManager';
-import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
+import { ErrorInfo, GitFileHistoryEntry, GitFileStatus, GitRefName } from './types';
+import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, pathWithTrailingSlash, resolveToSymbolicPath, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithRef, viewFileAtRevision } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -56,6 +57,11 @@ export class CommandManager extends Disposable {
 		this.registerCommand('git-graph-plus.resumeWorkspaceCodeReview', () => this.resumeWorkspaceCodeReview());
 		this.registerCommand('git-graph-plus.version', () => this.version());
 		this.registerCommand('git-graph-plus.openFile', (arg) => this.openFile(arg));
+		this.registerCommand('git-graph-plus.openChangesWithPrevious', (arg) => this.openChangesWithPrevious(arg));
+		this.registerCommand('git-graph-plus.openChangesWithRevision', (arg) => this.openChangesWithRevision(arg));
+		this.registerCommand('git-graph-plus.openChangesWithRef', (arg) => this.openChangesWithRef(arg));
+		this.registerCommand('git-graph-plus.openFileAtRevision', (arg) => this.openFileAtRevision(arg));
+		this.registerCommand('git-graph-plus.showFileHistory', (arg) => this.showFileHistory(arg));
 
 		this.registerDisposable(
 			onDidChangeGitExecutable((gitExecutable) => {
@@ -367,8 +373,184 @@ export class CommandManager extends Disposable {
 		}
 	}
 
+	/**
+	 * Opens the changes of a file against its previous revision: HEAD ↔ working file when the file has changes against HEAD,
+	 * otherwise the change made by the last commit that touched the file.
+	 * The method run when the `git-graph-plus.openChangesWithPrevious` command is invoked.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 */
+	private openChangesWithPrevious(arg?: vscode.Uri) {
+		return this.runFileCommand(arg, 'Open Changes with Previous Revision', async (file) => {
+			const history = await this.getFileHistory(file, 1);
+			if (await this.dataSource.hasChangesAgainstHead(file.repo, file.filePath)) {
+				return viewDiff(file.repo, 'HEAD', UNCOMMITTED, file.filePath, file.filePath, GitFileStatus.Modified);
+			}
+			return viewChangeInCommit(file.repo, history[0]);
+		});
+	}
+
+	/**
+	 * Opens the changes of a file between a revision picked from its history and the working file.
+	 * The method run when the `git-graph-plus.openChangesWithRevision` command is invoked.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 */
+	private openChangesWithRevision(arg?: vscode.Uri) {
+		return this.runFileCommand(arg, 'Open Changes with Revision', async (file) => {
+			const entry = await this.pickFileRevision(file, 'Select the revision to compare with the working file:');
+			if (entry === null) return null;
+			return viewRevisionWithWorkingFile(file, entry);
+		});
+	}
+
+	/**
+	 * Opens the changes of a file between a picked branch or tag and the working file.
+	 * The method run when the `git-graph-plus.openChangesWithRef` command is invoked.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 */
+	private openChangesWithRef(arg?: vscode.Uri) {
+		return this.runFileCommand(arg, 'Open Changes with Branch or Tag', async (file) => {
+			const refs = await this.dataSource.getRefNames(file.repo);
+			if (refs.length === 0) return 'The repository has no branches or tags.';
+
+			const item = await vscode.window.showQuickPick(refs.map((ref) => ({ label: ref.name, description: REF_KIND_LABELS[ref.kind] })), {
+				placeHolder: 'Select the branch or tag to compare with the working file:',
+				canPickMany: false,
+				matchOnDescription: true
+			});
+			if (!item) return null;
+			return viewDiffWithRef(file.repo, item.label, file.filePath);
+		});
+	}
+
+	/**
+	 * Opens a file (readonly) at a revision picked from its history.
+	 * The method run when the `git-graph-plus.openFileAtRevision` command is invoked.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 */
+	private openFileAtRevision(arg?: vscode.Uri) {
+		return this.runFileCommand(arg, 'Open File at Revision', async (file) => {
+			const entry = await this.pickFileRevision(file, 'Select the revision of the file to open:');
+			if (entry === null) return null;
+			return viewFileAtRevision(file.repo, entry.hash, entry.newFilePath);
+		});
+	}
+
+	/**
+	 * Shows the commits that changed a file, then the actions available for the picked commit.
+	 * The method run when the `git-graph-plus.showFileHistory` command is invoked.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 */
+	private showFileHistory(arg?: vscode.Uri) {
+		return this.runFileCommand(arg, 'Show File History', async (file) => {
+			const entry = await this.pickFileRevision(file, 'Select a commit that changed ' + file.filePath + ':');
+			if (entry === null) return null;
+
+			const actions: FileHistoryActionQuickPickItem[] = [
+				{ label: 'Open Changes', run: () => viewChangeInCommit(file.repo, entry) },
+				{ label: 'Open Changes with Working File', run: () => viewRevisionWithWorkingFile(file, entry) },
+				{ label: 'Open File at Revision', run: () => viewFileAtRevision(file.repo, entry.hash, entry.newFilePath) },
+				{ label: 'View Commit in Git Graph', run: () => this.viewCommitInGitGraph(file.repo, entry.hash) }
+			];
+			const action = await vscode.window.showQuickPick(actions, {
+				placeHolder: abbrevCommit(entry.hash) + ': ' + entry.subject,
+				canPickMany: false
+			});
+			if (!action) return null;
+			return action.run();
+		});
+	}
+
 
 	/* Helper Methods */
+
+	/**
+	 * Run a command on a repository file, showing an error message when the file can't be resolved or the action fails.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 * @param name The name of the command, used in error messages.
+	 * @param action The action to run on the file. It resolves to the ErrorInfo of the action, and may reject with an error message or an Error.
+	 */
+	private async runFileCommand(arg: vscode.Uri | undefined, name: string, action: (file: RepoFile) => Promise<ErrorInfo>) {
+		const file = this.resolveFile(arg);
+		if (file === null) {
+			return showErrorMessage('Unable to ' + name + ': The command needs a file in a repository known to Git Graph.');
+		}
+
+		let errorInfo: ErrorInfo;
+		try {
+			errorInfo = await action(file);
+		} catch (error) {
+			errorInfo = error instanceof Error ? error.message : String(error);
+		}
+		if (errorInfo !== null) {
+			return showErrorMessage('Unable to ' + name + ': ' + errorInfo);
+		}
+	}
+
+	/**
+	 * Resolve the repository and the repository-relative path of a file.
+	 * @param arg The URI of the file (from a context menu), otherwise the active text editor's file is used.
+	 * @returns The repository file, or NULL when there is no file on disk or it isn't in a repository known to Git Graph.
+	 */
+	private resolveFile(arg: vscode.Uri | undefined): RepoFile | null {
+		const uri = arg || vscode.window.activeTextEditor?.document.uri;
+		if (!uri || uri.scheme !== 'file') return null;
+
+		const absolutePath = getPathFromUri(uri);
+		const repo = this.repoManager.getRepoContainingFile(absolutePath);
+		if (repo === null) return null;
+
+		return { repo: repo, filePath: absolutePath.substring(pathWithTrailingSlash(repo).length) };
+	}
+
+	/**
+	 * Get the history of a file, rejecting when it has none.
+	 * @param file The repository file.
+	 * @param maxCommits The maximum number of commits to return.
+	 * @returns The history entries of the file, newest first.
+	 */
+	private async getFileHistory(file: RepoFile, maxCommits: number) {
+		const history = await this.dataSource.getFileHistory(file.repo, file.filePath, maxCommits);
+		if (history.length === 0) {
+			throw new Error('The file ' + file.filePath + ' has no committed history.');
+		}
+		return history;
+	}
+
+	/**
+	 * Let the user pick a commit from the history of a file.
+	 * @param file The repository file.
+	 * @param placeHolder The placeholder of the Quick Pick.
+	 * @returns The picked history entry, or NULL when the Quick Pick was dismissed.
+	 */
+	private async pickFileRevision(file: RepoFile, placeHolder: string) {
+		const history = await this.getFileHistory(file, getConfig().initialLoadCommits);
+		const item = await vscode.window.showQuickPick(history.map((entry) => ({
+			label: entry.subject,
+			description: entry.author + ', ' + getRelativeTimeDiff(entry.date),
+			detail: abbrevCommit(entry.hash),
+			entry: entry
+		})), {
+			placeHolder: placeHolder,
+			canPickMany: false,
+			matchOnDescription: true,
+			matchOnDetail: true
+		});
+		return item ? item.entry : null;
+	}
+
+	/**
+	 * Open the Git Graph View with the details of a commit open.
+	 * @param repo The repository of the commit.
+	 * @param commitHash The hash of the commit.
+	 * @returns NULL, as opening the view can't fail.
+	 */
+	private viewCommitInGitGraph(repo: string, commitHash: string): Promise<ErrorInfo> {
+		GitGraphView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, {
+			repo: repo,
+			commitDetails: { commitHash: commitHash, compareWithHash: null }
+		});
+		return Promise.resolve(null);
+	}
 
 	/**
 	 * Transform a set of Code Reviews into a list of Quick Pick items for use with `vscode.window.showQuickPick`.
@@ -424,4 +606,40 @@ export class CommandManager extends Disposable {
 interface CodeReviewQuickPickItem extends vscode.QuickPickItem {
 	codeReviewRepo: string;
 	codeReviewId: string;
+}
+
+interface FileHistoryActionQuickPickItem extends vscode.QuickPickItem {
+	run: () => Thenable<ErrorInfo>;
+}
+
+interface RepoFile {
+	readonly repo: string;
+	readonly filePath: string;
+}
+
+const REF_KIND_LABELS: { readonly [kind in GitRefName['kind']]: string } = {
+	branch: 'Branch',
+	remote: 'Remote Branch',
+	tag: 'Tag'
+};
+
+/**
+ * Open the Diff View of the change a commit made to a file (commit^ ↔ commit), following a rename made in that commit.
+ * @param repo The repository the file is contained in.
+ * @param entry The history entry of the commit.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+function viewChangeInCommit(repo: string, entry: GitFileHistoryEntry) {
+	return viewDiff(repo, entry.hash, entry.hash, entry.oldFilePath, entry.newFilePath, entry.status);
+}
+
+/**
+ * Open the Diff View between a file at a commit and the working file, whose path may differ after a rename.
+ * @param file The repository file in the working tree.
+ * @param entry The history entry of the commit.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+function viewRevisionWithWorkingFile(file: RepoFile, entry: GitFileHistoryEntry) {
+	const status = entry.newFilePath === file.filePath ? GitFileStatus.Modified : GitFileStatus.Renamed;
+	return viewDiff(file.repo, entry.hash, UNCOMMITTED, entry.newFilePath, file.filePath, status);
 }

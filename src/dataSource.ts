@@ -7,8 +7,8 @@ import * as vscode from 'vscode';
 import { AskpassEnvironment, AskpassManager } from './askpass/askpassManager';
 import { getConfig } from './config';
 import { Logger } from './logger';
-import { CommitOrdering, DateType, DeepWriteable, ErrorInfo, ErrorInfoExtensionPrefix, GitBlameEntry, GitCommit, GitCommitDetails, GitCommitStash, GitConfigLocation, GitFileChange, GitFileStatus, GitPushBranchMode, GitRepoConfig, GitRepoConfigBranches, GitResetMode, GitSignature, GitSignatureStatus, GitStash, GitTagDetails, MergeActionOn, RebaseActionOn, SquashMessageFormat, TagType, Writeable } from './types';
-import { GitExecutable, GitVersionRequirement, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, constructIncompatibleGitVersionMessage, doesVersionMeetRequirement, getPathFromStr, getPathFromUri, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, showErrorMessage } from './utils';
+import { CommitOrdering, DateType, DeepWriteable, ErrorInfo, ErrorInfoExtensionPrefix, GitBlameEntry, GitCommit, GitCommitDetails, GitCommitStash, GitConfigLocation, GitFileChange, GitFileHistoryEntry, GitFileStatus, GitPushBranchMode, GitRefName, GitRepoConfig, GitRepoConfigBranches, GitResetMode, GitSignature, GitSignatureStatus, GitStash, GitTagDetails, GitWorktrees, MergeActionOn, RebaseActionOn, SquashMessageFormat, TagType, Writeable } from './types';
+import { GitExecutable, GitVersionRequirement, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, constructIncompatibleGitVersionMessage, doesVersionMeetRequirement, evalPromises, getPathFromStr, getPathFromUri, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, showErrorMessage } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -17,6 +17,13 @@ const EOL_REGEX = /\r\n|\r|\n/g;
 const INVALID_BRANCH_REGEXP = /^\(.* .*\)$/;
 const REMOTE_HEAD_BRANCH_REGEXP = /^remotes\/.*\/HEAD$/;
 const GIT_LOG_SEPARATOR = 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb';
+const FILE_HISTORY_STATUS_REGEX = /^[A-Z]\d*$/;
+const REFS_PREFIX = 'refs/';
+const REF_KINDS: ReadonlyArray<{ prefix: string, kind: GitRefName['kind'] }> = [
+	{ prefix: 'refs/heads/', kind: 'branch' },
+	{ prefix: 'refs/remotes/', kind: 'remote' },
+	{ prefix: 'refs/tags/', kind: 'tag' }
+];
 
 export const enum GitConfigKey {
 	DiffGuiTool = 'diff.guitool',
@@ -139,11 +146,12 @@ export class DataSource extends Disposable {
 		return Promise.all([
 			this.getBranches(repo, showRemoteBranches, hideRemotes),
 			this.getRemotes(repo),
-			showStashes ? this.getStashes(repo) : Promise.resolve([])
+			showStashes ? this.getStashes(repo) : Promise.resolve([]),
+			this.getWorktrees(repo)
 		]).then((results) => {
-			return { branches: results[0].branches, head: results[0].head, remotes: results[1], stashes: results[2], error: null };
+			return { branches: results[0].branches, head: results[0].head, remotes: results[1], stashes: results[2], worktrees: results[3], error: null };
 		}).catch((errorMessage) => {
-			return { branches: [], head: null, remotes: [], stashes: [], error: errorMessage };
+			return { branches: [], head: null, remotes: [], stashes: [], worktrees: {}, error: errorMessage };
 		});
 	}
 
@@ -238,6 +246,17 @@ export class DataSource extends Disposable {
 			for (i = 0; i < commitNodes.length; i++) {
 				// Correct commit lookup after stashes have been spliced in
 				commitLookup[commitNodes[i].hash] = i;
+			}
+
+			/* Insert the Uncommitted Changes of the Linked Worktrees */
+			if (refData.head !== null && config.showUncommittedChanges) {
+				const worktreeRows = await this.getWorktreeUncommittedRows(repo, commitLookup);
+				for (i = worktreeRows.length - 1; i >= 0; i--) {
+					commitNodes.splice(worktreeRows[i].index, 0, worktreeRows[i].commit);
+				}
+				for (i = 0; i < commitNodes.length; i++) {
+					commitLookup[commitNodes[i].hash] = i;
+				}
 			}
 
 			/* Annotate Heads */
@@ -463,6 +482,39 @@ export class DataSource extends Disposable {
 			const encoding = getConfig(repo).fileEncoding;
 			return decode(stdout, encodingExists(encoding) ? encoding : 'utf8');
 		});
+	}
+
+	/**
+	 * Get the commits that changed a file, following renames, newest first. Merge commits are excluded.
+	 * The path is literal, so a name like `[id].tsx` doesn't match `i.tsx` as a glob.
+	 * @param repo The path of the repository.
+	 * @param filePath The path of the file relative to the repositories root.
+	 * @param maxCommits The maximum number of commits to return.
+	 * @returns The history entries of the file.
+	 */
+	public getFileHistory(repo: string, filePath: string, maxCommits: number): Promise<GitFileHistoryEntry[]> {
+		return this.spawnGit(['--literal-pathspecs', '-c', 'log.showSignature=false', 'log', '--follow', '--no-merges', '-z', '--max-count=' + maxCommits, '--format=' + ['%H', '%an', '%at', '%s'].join(GIT_LOG_SEPARATOR), '--name-status', '--', filePath], repo, parseFileHistory);
+	}
+
+	/**
+	 * Get the names of the local branches, remote branches (excluding remote HEADs) and tags of a repository.
+	 * @param repo The path of the repository.
+	 * @returns The ref names, ordered as branches, remote branches, then tags.
+	 */
+	public getRefNames(repo: string): Promise<GitRefName[]> {
+		return this.spawnGit(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags'], repo, (stdout) => {
+			return stdout.split(EOL_REGEX).map(parseRefName).filter((ref): ref is GitRefName => ref !== null);
+		});
+	}
+
+	/**
+	 * Check whether a file differs between HEAD and the working tree (staged or unstaged).
+	 * @param repo The path of the repository.
+	 * @param filePath The path of the file relative to the repositories root.
+	 * @returns TRUE when the file has changes against HEAD.
+	 */
+	public hasChangesAgainstHead(repo: string, filePath: string): Promise<boolean> {
+		return this.spawnGit(['--literal-pathspecs', 'diff', '--name-only', 'HEAD', '--', filePath], repo, (stdout) => stdout.trim() !== '');
 	}
 
 	/**
@@ -931,6 +983,20 @@ export class DataSource extends Disposable {
 	 */
 	public deleteBranch(repo: string, branchName: string, force: boolean) {
 		return this.runGitCommand(['branch', force ? '-D' : '-d', branchName], repo);
+	}
+
+	/**
+	 * Remove a linked worktree of a repository.
+	 * @param repo The path of the repository.
+	 * @param worktreePath The path of the worktree.
+	 * @param force Should force the worktree to be removed (even if it has modified or untracked files).
+	 * @returns The ErrorInfo from the executed command.
+	 */
+	public removeWorktree(repo: string, worktreePath: string, force: boolean) {
+		const args = ['worktree', 'remove'];
+		if (force) args.push('--force');
+		args.push(worktreePath);
+		return this.runGitCommand(args, repo);
 	}
 
 	/**
@@ -2123,6 +2189,88 @@ export class DataSource extends Disposable {
 	}
 
 	/**
+	 * Get the worktrees of a repository (the first one is the main worktree).
+	 * @param repo The path of the repository.
+	 * @returns The path, checked out branch (NULL if detached) and checked out commit of each worktree.
+	 */
+	private getWorktreeList(repo: string) {
+		return this.spawnGit(['worktree', 'list', '--porcelain'], repo, (stdout) => {
+			const worktrees: GitWorktreeRecord[] = [];
+			const lines = stdout.split(EOL_REGEX);
+			for (let i = 0; i < lines.length; i++) {
+				if (lines[i].startsWith('worktree ')) {
+					worktrees.push({ path: getPathFromStr(lines[i].substring(9)), branch: null, head: null });
+				} else if (worktrees.length > 0 && lines[i].startsWith('HEAD ')) {
+					worktrees[worktrees.length - 1].head = lines[i].substring(5);
+				} else if (worktrees.length > 0 && lines[i].startsWith('branch refs/heads/')) {
+					worktrees[worktrees.length - 1].branch = lines[i].substring(18);
+				}
+			}
+			return worktrees;
+		}).catch(() => <GitWorktreeRecord[]>[]); // Git < 2.7 has no "worktree list", which mustn't fail loading the repository
+	}
+
+	/**
+	 * Get the "Uncommitted Changes" rows of the linked worktrees of a repository that have changes.
+	 * Each row is placed directly above the commit checked out in its worktree, like a stash.
+	 * @param repo The path of the repository being displayed (its own changes are displayed separately).
+	 * @param commitLookup The index of each commit displayed.
+	 * @returns The rows, in ascending order of the index they are to be inserted at.
+	 */
+	private async getWorktreeUncommittedRows(repo: string, commitLookup: { [hash: string]: number }) {
+		const list = await this.getWorktreeList(repo);
+		if (list.length < 2) return [];
+
+		const repoPath = await realpath(repo);
+		const candidates: { path: string, head: string }[] = [];
+		for (let i = 0; i < list.length; i++) {
+			const head = list[i].head;
+			if (head === null || typeof commitLookup[head] !== 'number') continue;
+			if (await realpath(list[i].path) === repoPath) continue;
+			candidates.push({ path: list[i].path, head: head });
+		}
+
+		// A worktree that can't be read (e.g. its directory was deleted) is skipped, rather than failing the whole graph
+		const counts = await evalPromises(candidates, 3, (candidate) => this.getUncommittedChanges(candidate.path).catch(() => 0));
+		const date = Math.round((new Date()).getTime() / 1000);
+		const rows: { index: number, commit: DeepWriteable<GitCommit> }[] = [];
+		for (let i = 0; i < candidates.length; i++) {
+			if (counts[i] === 0) continue;
+			rows.push({
+				index: commitLookup[candidates[i].head],
+				commit: {
+					hash: UNCOMMITTED + candidates[i].path,
+					parents: [candidates[i].head],
+					author: '*',
+					email: '',
+					date: date,
+					message: 'Uncommitted Changes (' + counts[i] + ')',
+					heads: [], tags: [], remotes: [],
+					stash: null,
+					worktree: { path: candidates[i].path, name: path.basename(candidates[i].path) }
+				}
+			});
+		}
+		return rows.sort((a, b) => a.index - b.index);
+	}
+
+	/**
+	 * Get the branches checked out in the linked worktrees of a repository.
+	 * @param repo The path of the repository.
+	 * @returns The path of the linked worktree each branch is checked out in.
+	 */
+	private getWorktrees(repo: string) {
+		return this.getWorktreeList(repo).then((list) => {
+			const worktrees: { [branchName: string]: string } = {};
+			// The first worktree is the main one, which git never removes
+			for (let i = 1; i < list.length; i++) {
+				if (list[i].branch !== null) worktrees[list[i].branch!] = list[i].path;
+			}
+			return <GitWorktrees>worktrees;
+		});
+	}
+
+	/**
 	 * Get the names of the remotes of a repository.
 	 * @param repo The path of the repository.
 	 * @returns An array of remote names.
@@ -2400,6 +2548,70 @@ function getErrorMessage(error: Error | null, stdoutBuffer: Buffer, stderr: stri
 }
 
 /**
+ * Parse the output of `git log -z --name-status` run by `getFileHistory`.
+ * Each commit is a header token, a status token (e.g. `\nM`, `\nR100`), then one path (two for renames and copies).
+ * @param stdout The stdout output of the git log command.
+ * @returns The history entries of the file.
+ */
+function parseFileHistory(stdout: string): GitFileHistoryEntry[] {
+	const tokens = stdout.split('\0');
+	const entries: GitFileHistoryEntry[] = [];
+	let i = 0;
+
+	while (i < tokens.length) {
+		const fields = tokens[i].split(GIT_LOG_SEPARATOR);
+		i++;
+		if (fields.length !== 4) continue;
+
+		const code = i < tokens.length ? tokens[i].trim() : '';
+		if (!FILE_HISTORY_STATUS_REGEX.test(code)) continue;
+
+		const hasTwoPaths = code[0] === 'R' || code[0] === 'C';
+		const oldFilePath = tokens[i + 1];
+		const newFilePath = hasTwoPaths ? tokens[i + 2] : oldFilePath;
+		i += hasTwoPaths ? 3 : 2;
+
+		entries.push({
+			hash: fields[0],
+			author: fields[1],
+			date: parseInt(fields[2]),
+			subject: fields[3],
+			status: getFileHistoryStatus(code[0]),
+			oldFilePath: oldFilePath,
+			newFilePath: newFilePath
+		});
+	}
+
+	return entries;
+}
+
+/**
+ * Map a `git log --name-status` status letter to a GitFileStatus. Copies are shown as renames: both have an old and a new path.
+ * @param letter The status letter.
+ * @returns The GitFileStatus.
+ */
+function getFileHistoryStatus(letter: string) {
+	if (letter === 'A') return GitFileStatus.Added;
+	if (letter === 'D') return GitFileStatus.Deleted;
+	if (letter === 'R' || letter === 'C') return GitFileStatus.Renamed;
+	return GitFileStatus.Modified;
+}
+
+/**
+ * Parse one line of `git for-each-ref --format=%(refname)` into a ref name.
+ * @param ref The full ref, e.g. `refs/heads/main`.
+ * @returns The ref name, or NULL for a remote HEAD or a ref outside branches, remote branches and tags.
+ */
+function parseRefName(ref: string): GitRefName | null {
+	if (REMOTE_HEAD_BRANCH_REGEXP.test(ref.substring(REFS_PREFIX.length))) return null;
+
+	const kind = REF_KINDS.find((refKind) => ref.startsWith(refKind.prefix));
+	if (!kind) return null;
+
+	return { name: ref.substring(kind.prefix.length), kind: kind.kind };
+}
+
+/**
  * Parse the output of `git blame --porcelain` into an array of blame entries.
  * @param stdout The stdout output of the git blame command.
  * @returns An array of GitBlameEntry objects.
@@ -2565,6 +2777,12 @@ interface GitBranchData {
 	error: ErrorInfo;
 }
 
+interface GitWorktreeRecord {
+	path: string;
+	branch: string | null;
+	head: string | null;
+}
+
 interface GitCommitRecord {
 	hash: string;
 	parents: string[];
@@ -2660,6 +2878,7 @@ interface GitRefData {
 interface GitRepoInfo extends GitBranchData {
 	remotes: string[];
 	stashes: GitStash[];
+	worktrees: GitWorktrees;
 }
 
 interface GitRepoConfigData {

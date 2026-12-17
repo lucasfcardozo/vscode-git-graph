@@ -228,7 +228,9 @@ class Dropdown {
 		this.elem.classList.add('loaded');
 
 		const curValueText = formatCommaSeparatedList(this.getSelectedOptions(true));
-		this.currentValueElem.title = curValueText;
+		const selectedValues = this.getSelectedOptions(false);
+		// A single selected value is identified by its full path in the tooltip, so the dropdown doesn't need to be opened to know which one it is
+		this.currentValueElem.title = this.showInfo && selectedValues.length === 1 ? selectedValues[0] : curValueText;
 		this.currentValueElem.innerHTML = escapeHtml(curValueText);
 
 		let html = '', prevGroupId: string | null = null;
@@ -303,6 +305,17 @@ class Dropdown {
 	}
 
 	/**
+	 * Get the name of an option, qualified by the name of its group. Used when the dropdown is closed, so the selected value
+	 * identifies which repository it belongs to (the name of a grouped option is only distinct within its own group).
+	 * @param option The index of the option.
+	 * @returns The qualified name.
+	 */
+	private getQualifiedName(option: number) {
+		const group = this.options[option].group;
+		return typeof group !== 'undefined' ? group.name + ' \u203A ' + this.options[option].name : this.options[option].name;
+	}
+
+	/**
 	 * Get an array of the selected dropdown options.
 	 * @param names TRUE => Return the names of the selected options, FALSE => Return the values of the selected options.
 	 * @returns The array of the selected options.
@@ -311,10 +324,10 @@ class Dropdown {
 		let selected = [];
 		if (this.multipleAllowed && this.optionsSelected[0]) {
 			// Note: Show All is always the first option (0 index) when multiple selected items are allowed
-			return [names ? this.options[0].name : this.options[0].value];
+			return [names ? this.getQualifiedName(0) : this.options[0].value];
 		}
 		for (let i = 0; i < this.options.length; i++) {
-			if (this.optionsSelected[i]) selected.push(names ? this.options[i].name : this.options[i].value);
+			if (this.optionsSelected[i]) selected.push(names ? this.getQualifiedName(i) : this.options[i].value);
 		}
 		return selected;
 	}

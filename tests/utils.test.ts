@@ -24,7 +24,7 @@ import { DataSource } from '../src/dataSource';
 import { ExtensionState } from '../src/extensionState';
 import { Logger } from '../src/logger';
 import { GitFileStatus, PullRequestProvider, RepoDropdownOrder } from '../src/types';
-import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from '../src/utils';
+import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, isUncommitted, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, uncommittedWorktreePath, viewDiff, viewDiffWithRef, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from '../src/utils';
 import { EventEmitter } from '../src/utils/event';
 
 import { mockRepoState } from './helpers/utils';
@@ -103,6 +103,31 @@ describe('getPathFromStr', () => {
 
 		// Assert
 		expect(path).toBe('/a/b/c');
+	});
+});
+
+describe('isUncommitted', () => {
+	it('Should return TRUE for the uncommitted changes of the repository and of a worktree', () => {
+		// Assert
+		expect(isUncommitted(UNCOMMITTED)).toBe(true);
+		expect(isUncommitted(UNCOMMITTED + '/path/to/worktree')).toBe(true);
+	});
+
+	it('Should return FALSE for a commit hash', () => {
+		// Assert
+		expect(isUncommitted('1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b')).toBe(false);
+	});
+});
+
+describe('uncommittedWorktreePath', () => {
+	it('Should return the path of the worktree', () => {
+		// Assert
+		expect(uncommittedWorktreePath(UNCOMMITTED + '/path/to/worktree')).toBe('/path/to/worktree');
+	});
+
+	it('Should return NULL for the uncommitted changes of the repository', () => {
+		// Assert
+		expect(uncommittedWorktreePath(UNCOMMITTED)).toBe(null);
 	});
 });
 
@@ -1535,6 +1560,39 @@ describe('viewDiffWithWorkingFile', () => {
 		// Assert
 		expect(result).toBe('Visual Studio Code was unable to load the diff editor for subfolder/modified.txt.');
 		expect(mockedFileSystemModule.access).toHaveBeenNthCalledWith(1, path.join('/path/to/repo', 'subfolder/modified.txt'), fs.constants.R_OK, expect.anything());
+	});
+});
+
+describe('viewDiffWithRef', () => {
+	it('Should load the vscode diff view between the ref and the working file', async () => {
+		// Setup
+		vscode.commands.executeCommand.mockResolvedValueOnce(null);
+
+		// Run
+		const result = await viewDiffWithRef('/path/to/repo', 'feature/x', 'subfolder/modified.txt');
+
+		// Assert
+		const [command, leftUri, rightUri, title, config] = vscode.commands.executeCommand.mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(leftUri.toString()).toBe(expectedValueGitGraphUri('subfolder/modified.txt', 'feature/x', '/path/to/repo', true));
+		expect(getPathFromUri(rightUri)).toBe('/path/to/repo/subfolder/modified.txt');
+		expect(title).toBe('modified.txt (feature/x ↔ Working Tree)');
+		expect(config).toStrictEqual({
+			preview: true,
+			viewColumn: vscode.ViewColumn.Active
+		});
+		expect(result).toBe(null);
+	});
+
+	it('Should return an error message when vscode was unable to load the diff view', async () => {
+		// Setup
+		vscode.commands.executeCommand.mockRejectedValueOnce(null);
+
+		// Run
+		const result = await viewDiffWithRef('/path/to/repo', 'feature/x', 'subfolder/modified.txt');
+
+		// Assert
+		expect(result).toBe('Visual Studio Code was unable to load the diff editor for subfolder/modified.txt.');
 	});
 });
 

@@ -5,6 +5,7 @@ class GitGraphView {
 	private gitConfig: GG.GitRepoConfig | null = null;
 	private gitRemotes: ReadonlyArray<string> = [];
 	private gitStashes: ReadonlyArray<GG.GitStash> = [];
+	private gitWorktrees: GG.GitWorktrees = {};
 	private gitTags: ReadonlyArray<string> = [];
 	private commits: GG.GitCommit[] = [];
 	private commitHead: string | null = null;
@@ -35,6 +36,7 @@ class GitGraphView {
 	private maxCommits: number;
 	private scrollTop = 0;
 	private renderedGitBranchHead: string | null = null;
+	private renderedGitWorktreesKey: string = '';
 	private graphAvatarRefreshTimeout: NodeJS.Timer | null = null;
 
 	private lastScrollToStash: {
@@ -126,7 +128,7 @@ class GitGraphView {
 			this.expandedCommit = prevState.expandedCommit;
 			this.avatars = prevState.avatars;
 			this.gitConfig = prevState.gitConfig;
-			this.loadRepoInfo(prevState.gitBranches, prevState.gitBranchHead, prevState.gitRemotes, prevState.gitStashes, true);
+			this.loadRepoInfo(prevState.gitBranches, prevState.gitBranchHead, prevState.gitRemotes, prevState.gitStashes, prevState.gitWorktrees || {}, true); // State saved by versions without worktrees has none
 			this.loadCommits(prevState.commits, prevState.commitHead, prevState.gitTags, prevState.moreCommitsAvailable, prevState.onlyFollowFirstParent);
 			this.findWidget.restoreState(prevState.findWidget);
 			this.settingsWidget.restoreState(prevState.settingsWidget);
@@ -227,6 +229,7 @@ class GitGraphView {
 		this.gitConfig = null;
 		this.gitRemotes = [];
 		this.gitStashes = [];
+		this.gitWorktrees = {};
 		this.gitTags = [];
 		this.currentBranches = null;
 		this.renderFetchButton();
@@ -236,9 +239,14 @@ class GitGraphView {
 		this.refresh(true);
 	}
 
-	private loadRepoInfo(branchOptions: ReadonlyArray<string>, branchHead: string | null, remotes: ReadonlyArray<string>, stashes: ReadonlyArray<GG.GitStash>, isRepo: boolean) {
+	private loadRepoInfo(branchOptions: ReadonlyArray<string>, branchHead: string | null, remotes: ReadonlyArray<string>, stashes: ReadonlyArray<GG.GitStash>, worktrees: GG.GitWorktrees, isRepo: boolean) {
 		// Changes to this.gitStashes are reflected as changes to the commits when loadCommits is run
 		this.gitStashes = stashes;
+		this.gitWorktrees = worktrees;
+		if (this.commits.length > 0 && this.renderedGitWorktreesKey !== getWorktreesKey(worktrees)) {
+			// Worktree badges are rendered on branch labels, so the commits already displayed need to be rendered again
+			this.render();
+		}
 
 		if (!isRepo || (!this.currentRepoRefreshState.hard && arraysStrictlyEqual(this.gitBranches, branchOptions) && this.gitBranchHead === branchHead && arraysStrictlyEqual(this.gitRemotes, remotes))) {
 			this.saveState();
@@ -327,21 +335,28 @@ class GitGraphView {
 			arraysEqual(a.remotes, b.remotes, (a, b) => a.name === b.name && a.remote === b.remote) &&
 			arraysStrictlyEqual(a.parents, b.parents) &&
 			((a.stash === null && b.stash === null) || (a.stash !== null && b.stash !== null && a.stash.selector === b.stash.selector))
-		) && this.renderedGitBranchHead === this.gitBranchHead) {
+		) && this.renderedGitBranchHead === this.gitBranchHead && this.renderedGitWorktreesKey === getWorktreesKey(this.gitWorktrees)) {
 
-			if (this.commits[0].hash === UNCOMMITTED) {
-				this.commits[0] = commits[0];
+			// The Uncommitted Changes rows (of the repository and of its worktrees) are the only rows that can change without their hash changing
+			let uncommittedRowsChanged = false;
+			for (let i = 0; i < commits.length; i++) {
+				if (!isUncommitted(commits[i].hash)) continue;
+				this.commits[i] = commits[i];
+				uncommittedRowsChanged = true;
+			}
+
+			if (uncommittedRowsChanged) {
 				this.saveState();
 				this.renderUncommittedChanges();
 				if (this.expandedCommit !== null && this.expandedCommit.commitElem !== null) {
 					if (this.expandedCommit.compareWithHash === null) {
 						// Commit Details View is open
-						if (this.expandedCommit.commitHash === UNCOMMITTED) {
+						if (isUncommitted(this.expandedCommit.commitHash)) {
 							this.requestCommitDetails(this.expandedCommit.commitHash, true);
 						}
 					} else {
 						// Commit Comparison is open
-						if (this.expandedCommit.compareWithElem !== null && (this.expandedCommit.commitHash === UNCOMMITTED || this.expandedCommit.compareWithHash === UNCOMMITTED)) {
+						if (this.expandedCommit.compareWithElem !== null && (isUncommitted(this.expandedCommit.commitHash) || isUncommitted(this.expandedCommit.compareWithHash))) {
 							this.requestCommitComparison(this.expandedCommit.commitHash, this.expandedCommit.compareWithHash, true);
 						}
 					}
@@ -479,7 +494,7 @@ class GitGraphView {
 		if (msg.error === null) {
 			const refreshState = this.currentRepoRefreshState;
 			if (refreshState.inProgress && refreshState.loadRepoInfoRefreshId === msg.refreshId) {
-				this.loadRepoInfo(msg.branches, msg.head, msg.remotes, msg.stashes, msg.isRepo);
+				this.loadRepoInfo(msg.branches, msg.head, msg.remotes, msg.stashes, msg.worktrees, msg.isRepo);
 			}
 			const banner = document.getElementById('rebase-banner');
 			if (banner) banner.style.display = msg.rebaseInProgress ? 'flex' : 'none';
@@ -695,22 +710,36 @@ class GitGraphView {
 		let commit = this.commits[this.commitLookup[hash]];
 		sendMessage({
 			command: 'commitDetails',
-			repo: this.currentRepo,
-			commitHash: hash,
+			repo: this.getRepoOfHashes(hash, null),
+			commitHash: normalizeUncommittedHash(hash),
 			hasParents: commit.parents.length > 0,
 			stash: commit.stash,
-			avatarEmail: this.config.fetchAvatars && hash !== UNCOMMITTED ? commit.email : null,
+			avatarEmail: this.config.fetchAvatars && !isUncommitted(hash) ? commit.email : null,
 			refresh: refresh
 		});
+	}
+
+	/**
+	 * Get the repository Git commands about the specified commit(s) must run in: the worktree of an "Uncommitted Changes" row, otherwise the current repository.
+	 */
+	private getRepoOfHashes(hash: string, compareWithHash: string | null) {
+		const worktreePath = uncommittedWorktreePath(hash);
+		if (worktreePath !== null) return worktreePath;
+		const compareWithWorktreePath = compareWithHash !== null ? uncommittedWorktreePath(compareWithHash) : null;
+		return compareWithWorktreePath !== null ? compareWithWorktreePath : this.currentRepo;
+	}
+
+	private getCdvRepo(expandedCommit: ExpandedCommit) {
+		return this.getRepoOfHashes(expandedCommit.commitHash, expandedCommit.compareWithHash);
 	}
 
 	public requestCommitComparison(hash: string, compareWithHash: string, refresh: boolean) {
 		let commitOrder = this.getCommitOrder(hash, compareWithHash);
 		sendMessage({
 			command: 'compareCommits',
-			repo: this.currentRepo,
+			repo: this.getRepoOfHashes(hash, compareWithHash),
 			commitHash: hash, compareWithHash: compareWithHash,
-			fromHash: commitOrder.from, toHash: commitOrder.to,
+			fromHash: normalizeUncommittedHash(commitOrder.from), toHash: normalizeUncommittedHash(commitOrder.to),
 			refresh: refresh
 		});
 	}
@@ -748,6 +777,7 @@ class GitGraphView {
 			gitConfig: this.gitConfig,
 			gitRemotes: this.gitRemotes,
 			gitStashes: this.gitStashes,
+			gitWorktrees: this.gitWorktrees,
 			gitTags: this.gitTags,
 			commits: this.commits,
 			commitHead: this.commitHead,
@@ -869,6 +899,9 @@ class GitGraphView {
 				refName = escapeHtml(branchLabels.heads[j].name);
 				refActive = branchLabels.heads[j].name === this.gitBranchHead;
 				refHtml = '<span class="gitRef head' + (refActive ? ' active' : '') + '" data-name="' + refName + '">' + SVG_ICONS.branch + '<span class="gitRefName" data-fullref="' + refName + '">' + refName + '</span>';
+				if (Object.prototype.hasOwnProperty.call(this.gitWorktrees, branchLabels.heads[j].name)) {
+					refHtml += generateWorktreeBadgeHtml(this.gitWorktrees[branchLabels.heads[j].name]);
+				}
 				for (k = 0; k < branchLabels.heads[j].remotes.length; k++) {
 					remoteName = escapeHtml(branchLabels.heads[j].remotes[k]);
 					refHtml += '<span class="gitRefHeadRemote" data-remote="' + remoteName + '" data-fullref="' + escapeHtml(branchLabels.heads[j].remotes[k] + '/' + branchLabels.heads[j].name) + '">' + remoteName + '</span>';
@@ -899,11 +932,13 @@ class GitGraphView {
 				) + '."></span>'
 				: '';
 
-			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
-				(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
-				(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars && !this.config.showAvatarsInGraph ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
-				(colVisibility.commit ? '<td class="text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
-				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '') +
+			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + (isUncommitted(commit.hash) ? ' uncommittedChanges' : '') + '" data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
+				(commit.worktree !== undefined ? this.generateUncommittedChangesCellsHtml(commit, colVisibility) : (
+					(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
+					(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars && !this.config.showAvatarsInGraph ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
+					(colVisibility.commit ? '<td class="text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
+					(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '')
+				)) +
 				'</tr>';
 		}
 		this.tableElem.innerHTML = '<table>' + html + '</table>';
@@ -911,6 +946,7 @@ class GitGraphView {
 		this.makeTableResizable();
 		this.findWidget.refresh();
 		this.renderedGitBranchHead = this.gitBranchHead;
+		this.renderedGitWorktreesKey = getWorktreesKey(this.gitWorktrees);
 
 		if (this.moreCommitsAvailable) {
 			document.getElementById('loadMoreCommitsBtn')!.addEventListener('click', () => {
@@ -935,7 +971,7 @@ class GitGraphView {
 					// Commit Details View is open
 					if (!expandedCommit.loading && expandedCommit.commitDetails !== null && expandedCommit.fileTree !== null) {
 						this.showCommitDetails(expandedCommit.commitDetails, expandedCommit.fileTree, expandedCommit.avatar, expandedCommit.codeReview, expandedCommit.lastViewedFile, true);
-						if (expandedCommit.commitHash === UNCOMMITTED) {
+						if (isUncommitted(expandedCommit.commitHash)) {
 							this.requestCommitDetails(expandedCommit.commitHash, true);
 						}
 					} else {
@@ -945,7 +981,7 @@ class GitGraphView {
 					// Commit Comparison is open
 					if (!expandedCommit.loading && expandedCommit.fileChanges !== null && expandedCommit.fileTree !== null) {
 						this.showCommitComparison(expandedCommit.commitHash, expandedCommit.compareWithHash, expandedCommit.fileChanges, expandedCommit.fileTree, expandedCommit.codeReview, expandedCommit.lastViewedFile, true);
-						if (expandedCommit.commitHash === UNCOMMITTED || expandedCommit.compareWithHash === UNCOMMITTED) {
+						if (isUncommitted(expandedCommit.commitHash) || isUncommitted(expandedCommit.compareWithHash)) {
 							this.requestCommitComparison(expandedCommit.commitHash, expandedCommit.compareWithHash, true);
 						}
 					} else {
@@ -957,8 +993,25 @@ class GitGraphView {
 	}
 
 	private renderUncommittedChanges() {
-		const colVisibility = this.getColumnVisibility(), date = formatShortDate(this.commits[0].date);
-		document.getElementById('uncommittedChanges')!.innerHTML = '<td></td><td><b>' + escapeHtml(this.commits[0].message) + '</b></td>' +
+		const colVisibility = this.getColumnVisibility(), elems = document.getElementsByClassName('uncommittedChanges');
+		for (let i = 0; i < elems.length; i++) {
+			const commit = this.commits[parseInt((<HTMLElement>elems[i]).dataset.id!)];
+			if (typeof commit === 'undefined') continue;
+			if (commit.worktree !== undefined) {
+				elems[i].innerHTML = this.generateUncommittedChangesCellsHtml(commit, colVisibility);
+				continue;
+			}
+			const date = formatShortDate(commit.date);
+			elems[i].innerHTML = '<td></td><td><b>' + escapeHtml(commit.message) + '</b></td>' +
+				(colVisibility.author ? '<td class="authorCol text" title="* <>">*</td>' : '') +
+				(colVisibility.commit ? '<td class="text" title="*">*</td>' : '') +
+				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '');
+		}
+	}
+
+	private generateUncommittedChangesCellsHtml(commit: GG.GitCommit, colVisibility: { date: boolean, author: boolean, commit: boolean }) {
+		const date = formatShortDate(commit.date);
+		return '<td></td><td><span class="description"><b>' + escapeHtml(commit.message) + '</b></span></td>' +
 			(colVisibility.author ? '<td class="authorCol text" title="* <>">*</td>' : '') +
 			(colVisibility.commit ? '<td class="text" title="*">*</td>' : '') +
 			(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '');
@@ -1005,6 +1058,8 @@ class GitGraphView {
 	private getBranchContextMenuActions(target: DialogTarget & RefTarget): ContextMenuActions {
 		const refName = target.ref, visibility = this.config.contextMenuActionsVisibility.branch;
 		const isSelectedInBranchesDropdown = this.branchDropdown.isSelected(refName);
+		// Own properties only, so a branch named like an Object member (e.g. "constructor") has no worktree
+		const worktreePath = Object.prototype.hasOwnProperty.call(this.gitWorktrees, refName) ? this.gitWorktrees[refName] : undefined;
 		return [[
 			{
 				title: 'Checkout Branch',
@@ -1032,8 +1087,31 @@ class GitGraphView {
 							info: 'This branch is on the remote' + (remotesWithBranch.length > 1 ? 's: ' : ' ') + formatCommaSeparatedList(remotesWithBranch.map((remote) => '"' + remote + '"'))
 						});
 					}
-					dialog.showForm('Are you sure you want to delete the branch <b><i>' + escapeHtml(refName) + '</i></b>?', inputs, 'Yes, delete', (values) => {
-						runAction({ command: 'deleteBranch', repo: this.currentRepo, branchName: refName, forceDelete: <boolean>values[0], deleteOnRemotes: remotesWithBranch.length > 0 && <boolean>values[1] ? remotesWithBranch : [] }, 'Deleting Branch');
+					let message = 'Are you sure you want to delete the branch <b><i>' + escapeHtml(refName) + '</i></b>?';
+					if (worktreePath !== undefined) {
+						message += ' It is checked out in the worktree at <b><i>' + escapeHtml(worktreePath) + '</i></b>, which will be removed first.';
+						inputs.push({ type: DialogInputType.Checkbox, name: 'Force Remove Worktree', value: false, info: WORKTREE_FORCE_REMOVE_INFO });
+					}
+					dialog.showForm(message, inputs, 'Yes, delete', (values) => {
+						runAction({
+							command: 'deleteBranch',
+							repo: this.currentRepo,
+							branchName: refName,
+							forceDelete: <boolean>values[0],
+							deleteOnRemotes: remotesWithBranch.length > 0 && <boolean>values[1] ? remotesWithBranch : [],
+							removeWorktree: worktreePath !== undefined ? { path: worktreePath, force: <boolean>values[values.length - 1] } : null
+						}, 'Deleting Branch');
+					}, target);
+				}
+			}, {
+				title: 'Remove Worktree' + ELLIPSIS,
+				visible: visibility.removeWorktree && worktreePath !== undefined && this.gitBranchHead !== refName,
+				onClick: () => {
+					if (worktreePath === undefined) return;
+					dialog.showForm('Are you sure you want to remove the worktree of the branch <b><i>' + escapeHtml(refName) + '</i></b> at <b><i>' + escapeHtml(worktreePath) + '</i></b>? The branch is kept.', [
+						{ type: DialogInputType.Checkbox, name: 'Force Remove', value: false, info: WORKTREE_FORCE_REMOVE_INFO }
+					], 'Yes, remove', (values) => {
+						runAction({ command: 'removeWorktree', repo: this.currentRepo, path: worktreePath, force: <boolean>values[0] }, 'Removing Worktree');
 					}, target);
 				}
 			}, {
@@ -2269,7 +2347,7 @@ class GitGraphView {
 					} else if ((<MouseEvent>e).ctrlKey || (<MouseEvent>e).metaKey) {
 						if (this.expandedCommit.compareWithHash === commit.hash) {
 							this.closeCommitComparison(true);
-						} else if (this.expandedCommit.commitElem !== null) {
+						} else if (this.expandedCommit.commitElem !== null && !(isUncommitted(this.expandedCommit.commitHash) && isUncommitted(commit.hash))) {
 							this.loadCommitComparison(this.expandedCommit.commitElem, eventElem);
 						}
 					} else {
@@ -2367,6 +2445,7 @@ class GitGraphView {
 				handledEvent(e);
 				const commit = this.getCommitOfElem(eventElem);
 				if (commit === null) return;
+				if (commit.worktree !== undefined) return; // The changes of a worktree can only be viewed
 
 				const target: ContextMenuTarget & DialogTarget & CommitTarget = {
 					type: TargetType.Commit,
@@ -2460,12 +2539,13 @@ class GitGraphView {
 
 	public createFileTree(gitFiles: ReadonlyArray<GG.GitFileChange>, codeReview: GG.CodeReview | null) {
 		let contents: FileTreeFolderContents = {}, i, j, path, absPath, cur: FileTreeFolder;
+		const repoPath = this.expandedCommit !== null ? this.getCdvRepo(this.expandedCommit) : this.currentRepo;
 		let files: FileTreeFolder = { type: 'folder', name: '', folderPath: '', contents: contents, open: true, reviewed: true };
 
 		for (i = 0; i < gitFiles.length; i++) {
 			cur = files;
 			path = gitFiles[i].newFilePath.split('/');
-			absPath = this.currentRepo;
+			absPath = repoPath;
 			for (j = 0; j < path.length; j++) {
 				absPath += '/' + path[j];
 				if (typeof this.gitRepos[absPath] !== 'undefined') {
@@ -2476,7 +2556,7 @@ class GitGraphView {
 				} else if (j < path.length - 1) {
 					if (typeof cur.contents[path[j]] === 'undefined') {
 						contents = {};
-						cur.contents[path[j]] = { type: 'folder', name: path[j], folderPath: absPath.substring(this.currentRepo.length + 1), contents: contents, open: true, reviewed: true };
+						cur.contents[path[j]] = { type: 'folder', name: path[j], folderPath: absPath.substring(repoPath.length + 1), contents: contents, open: true, reviewed: true };
 					}
 					cur = <FileTreeFolder>cur.contents[path[j]];
 				} else if (path[j] !== '') {
@@ -2561,7 +2641,7 @@ class GitGraphView {
 
 		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-		const codeReviewPossible = !expandedCommit.loading && commitOrder.to !== UNCOMMITTED;
+		const codeReviewPossible = !expandedCommit.loading && !isUncommitted(commitOrder.to);
 		const externalDiffPossible = !expandedCommit.loading && (expandedCommit.compareWithHash !== null || this.commits[this.commitLookup[expandedCommit.commitHash]].parents.length > 0);
 
 		if (elem === null) {
@@ -2577,12 +2657,12 @@ class GitGraphView {
 		}
 
 		if (expandedCommit.loading) {
-			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
+			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? !isUncommitted(expandedCommit.commitHash) ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
 		} else {
 			html += '<div id="cdvSummary">';
 			if (expandedCommit.compareWithHash === null) {
 				// Commit details should be shown
-				if (expandedCommit.commitHash !== UNCOMMITTED) {
+				if (!isUncommitted(expandedCommit.commitHash)) {
 					const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
 						commits: true,
 						emoji: true,
@@ -2615,9 +2695,9 @@ class GitGraphView {
 				}
 			} else {
 				// Commit comparison should be shown
-				html += 'Displaying all changes from <b>' + commitOrder.from + '</b> to <b>' + (commitOrder.to !== UNCOMMITTED ? commitOrder.to : 'Uncommitted Changes') + '</b>.';
+				html += 'Displaying all changes from <b>' + commitOrder.from + '</b> to <b>' + (!isUncommitted(commitOrder.to) ? commitOrder.to : 'Uncommitted Changes') + '</b>.';
 			}
-			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
+			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), isUncommitted(commitOrder.to)) + '</div><div id="cdvDivider"></div>';
 		}
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
 			(codeReviewPossible ? '<div id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</div>' : '') +
@@ -2885,7 +2965,12 @@ class GitGraphView {
 	}
 
 	private getCommitOrder(hash1: string, hash2: string) {
-		if (this.commitLookup[hash1] > this.commitLookup[hash2]) {
+		// The Uncommitted Changes of a worktree are displayed above its commit, but not necessarily above every other commit
+		if (isUncommitted(hash2)) {
+			return { from: hash1, to: hash2 };
+		} else if (isUncommitted(hash1)) {
+			return { from: hash2, to: hash1 };
+		} else if (this.commitLookup[hash1] > this.commitLookup[hash2]) {
 			return { from: hash1, to: hash2 };
 		} else {
 			return { from: hash2, to: hash1 };
@@ -2909,7 +2994,7 @@ class GitGraphView {
 		GitGraphView.closeCdvContextMenuIfOpen(expandedCommit);
 		this.setFileViewType(type);
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-		filesElem.innerHTML = generateFileViewHtml(expandedCommit.fileTree, expandedCommit.fileChanges, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, type, commitOrder.to === UNCOMMITTED);
+		filesElem.innerHTML = generateFileViewHtml(expandedCommit.fileTree, expandedCommit.fileChanges, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, type, isUncommitted(commitOrder.to));
 		this.makeCdvFileViewInteractive();
 		this.renderCdvFileViewTypeBtns();
 	}
@@ -2958,9 +3043,9 @@ class GitGraphView {
 			this.cdvUpdateFileState(file, fileElem, true, true);
 			sendMessage({
 				command: 'viewDiff',
-				repo: this.currentRepo,
-				fromHash: fromHash,
-				toHash: toHash,
+				repo: this.getCdvRepo(expandedCommit),
+				fromHash: normalizeUncommittedHash(fromHash),
+				toHash: normalizeUncommittedHash(toHash),
 				oldFilePath: file.oldFilePath,
 				newFilePath: file.newFilePath,
 				type: fileStatus
@@ -2968,7 +3053,7 @@ class GitGraphView {
 		};
 
 		const triggerCopyFilePath = (file: GG.GitFileChange, absolute: boolean) => {
-			sendMessage({ command: 'copyFilePath', repo: this.currentRepo, filePath: file.newFilePath, absolute: absolute });
+			sendMessage({ command: 'copyFilePath', repo: this.expandedCommit !== null ? this.getCdvRepo(this.expandedCommit) : this.currentRepo, filePath: file.newFilePath, absolute: absolute });
 		};
 
 		const triggerResetFileToRevision = (file: GG.GitFileChange, fileElem: HTMLElement) => {
@@ -2990,7 +3075,7 @@ class GitGraphView {
 			if (expandedCommit === null) return;
 
 			this.cdvUpdateFileState(file, fileElem, true, true);
-			sendMessage({ command: 'viewFileAtRevision', repo: this.currentRepo, hash: getCommitHashForFile(file, expandedCommit), filePath: file.newFilePath });
+			sendMessage({ command: 'viewFileAtRevision', repo: this.getCdvRepo(expandedCommit), hash: normalizeUncommittedHash(getCommitHashForFile(file, expandedCommit)), filePath: file.newFilePath });
 		};
 
 		const triggerViewFileDiffWithWorkingFile = (file: GG.GitFileChange, fileElem: HTMLElement) => {
@@ -2998,7 +3083,7 @@ class GitGraphView {
 			if (expandedCommit === null) return;
 
 			this.cdvUpdateFileState(file, fileElem, null, true);
-			sendMessage({ command: 'viewDiffWithWorkingFile', repo: this.currentRepo, hash: getCommitHashForFile(file, expandedCommit), filePath: file.newFilePath });
+			sendMessage({ command: 'viewDiffWithWorkingFile', repo: this.getCdvRepo(expandedCommit), hash: normalizeUncommittedHash(getCommitHashForFile(file, expandedCommit)), filePath: file.newFilePath });
 		};
 
 		const triggerOpenFile = (file: GG.GitFileChange, fileElem: HTMLElement) => {
@@ -3006,7 +3091,7 @@ class GitGraphView {
 			if (expandedCommit === null) return;
 
 			this.cdvUpdateFileState(file, fileElem, true, true);
-			sendMessage({ command: 'openFile', repo: this.currentRepo, hash: getCommitHashForFile(file, expandedCommit), filePath: file.newFilePath });
+			sendMessage({ command: 'openFile', repo: this.getCdvRepo(expandedCommit), hash: normalizeUncommittedHash(getCommitHashForFile(file, expandedCommit)), filePath: file.newFilePath });
 		};
 
 		addListenerToClass('fileTreeFolder', 'click', (e) => {
@@ -3070,7 +3155,7 @@ class GitGraphView {
 			const fileElem = getFileElemOfEventTarget(e.target);
 			const file = getFileOfFileElem(expandedCommit.fileChanges, fileElem);
 			const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
-			const isUncommitted = commitOrder.to === UNCOMMITTED;
+			const isUncommittedFile = isUncommitted(commitOrder.to);
 
 			GitGraphView.closeCdvContextMenuIfOpen(expandedCommit);
 			expandedCommit.contextMenuOpen.fileView = parseInt(fileElem.dataset.index!);
@@ -3082,7 +3167,7 @@ class GitGraphView {
 				elem: fileElem
 			};
 			const diffPossible = file.type === GG.GitFileStatus.Untracked || (file.additions !== null && file.deletions !== null);
-			const fileExistsAtThisRevision = file.type !== GG.GitFileStatus.Deleted && !isUncommitted;
+			const fileExistsAtThisRevision = file.type !== GG.GitFileStatus.Deleted && !isUncommittedFile;
 			const fileExistsAtThisRevisionAndDiffPossible = fileExistsAtThisRevision && diffPossible;
 			const codeReviewInProgressAndNotReviewed = expandedCommit.codeReview !== null && expandedCommit.codeReview.remainingFiles.includes(file.newFilePath);
 			const visibility = this.config.contextMenuActionsVisibility.commitDetailsViewFile;
@@ -3413,6 +3498,9 @@ window.addEventListener('load', () => {
 			case 'refresh':
 				gitGraph.refresh(false);
 				break;
+			case 'removeWorktree':
+				refreshOrDisplayError(msg.error, 'Unable to Remove Worktree');
+				break;
 			case 'renameBranch':
 				refreshOrDisplayError(msg.error, 'Unable to Rename Branch');
 				break;
@@ -3468,7 +3556,8 @@ window.addEventListener('load', () => {
 	function handleResponseDeleteBranch(msg: GG.ResponseDeleteBranch) {
 		if (msg.errors.length > 0 && msg.errors[0] !== null && msg.errors[0].includes('git branch -D')) {
 			dialog.showConfirmation('The branch <b><i>' + escapeHtml(msg.branchName) + '</i></b> is not fully merged. Would you like to force delete it?', 'Yes, force delete branch', () => {
-				runAction({ command: 'deleteBranch', repo: msg.repo, branchName: msg.branchName, forceDelete: true, deleteOnRemotes: msg.deleteOnRemotes }, 'Deleting Branch');
+				// Any worktree of the branch was already removed by the first attempt
+				runAction({ command: 'deleteBranch', repo: msg.repo, branchName: msg.branchName, forceDelete: true, deleteOnRemotes: msg.deleteOnRemotes, removeWorktree: null }, 'Deleting Branch');
 			}, { type: TargetType.Repo });
 		} else {
 			refreshAndDisplayErrors(msg.errors, 'Unable to Delete Branch');

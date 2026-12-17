@@ -11,6 +11,7 @@ export interface GitCommit {
 	readonly tags: ReadonlyArray<GitCommitTag>;
 	readonly remotes: ReadonlyArray<GitCommitRemote>;
 	readonly stash: GitCommitStash | null; // null => not a stash, otherwise => stash info
+	readonly worktree?: GitCommitWorktree; // Only set on the "Uncommitted Changes" row of a linked worktree
 }
 
 export interface GitCommitTag {
@@ -21,6 +22,11 @@ export interface GitCommitTag {
 export interface GitCommitRemote {
 	readonly name: string;
 	readonly remote: string | null; // null => remote not found, otherwise => remote name
+}
+
+export interface GitCommitWorktree {
+	readonly path: string;
+	readonly name: string;
 }
 
 export interface GitCommitStash {
@@ -91,6 +97,21 @@ export interface GitBlameEntry {
 	readonly origLine: number;
 }
 
+export interface GitFileHistoryEntry {
+	readonly hash: string;
+	readonly author: string;
+	readonly date: number;
+	readonly subject: string;
+	readonly status: GitFileStatus;
+	readonly oldFilePath: string;
+	readonly newFilePath: string;
+}
+
+export interface GitRefName {
+	readonly name: string;
+	readonly kind: 'branch' | 'remote' | 'tag';
+}
+
 export const enum GitPushBranchMode {
 	Normal = '',
 	Force = 'force',
@@ -143,6 +164,10 @@ export interface GitStash {
 	readonly email: string;
 	readonly date: number;
 	readonly message: string;
+}
+
+export interface GitWorktrees {
+	readonly [branchName: string]: string; // The path of the linked worktree each branch is checked out in
 }
 
 export interface GitTagDetails {
@@ -369,6 +394,7 @@ export interface ContextMenuActionsVisibility {
 		readonly selectInBranchesDropdown: boolean;
 		readonly unselectInBranchesDropdown: boolean;
 		readonly copyName: boolean;
+		readonly removeWorktree: boolean;
 	};
 	readonly commit: {
 		readonly addTag: boolean;
@@ -782,6 +808,7 @@ export interface RequestDeleteBranch extends RepoRequest {
 	readonly branchName: string;
 	readonly forceDelete: boolean;
 	readonly deleteOnRemotes: ReadonlyArray<string>;
+	readonly removeWorktree: { readonly path: string; readonly force: boolean } | null;
 }
 export interface ResponseDeleteBranch extends ResponseWithMultiErrorInfo {
 	readonly command: 'deleteBranch';
@@ -960,6 +987,7 @@ export interface ResponseLoadRepoInfo extends ResponseWithErrorInfo {
 	readonly head: string | null;
 	readonly remotes: ReadonlyArray<string>;
 	readonly stashes: ReadonlyArray<GitStash>;
+	readonly worktrees: GitWorktrees;
 	readonly isRepo: boolean;
 	readonly rebaseInProgress: boolean;
 }
@@ -1137,6 +1165,15 @@ export interface ResponseRebase extends ResponseWithErrorInfo {
 
 export interface ResponseRefresh extends BaseMessage {
 	readonly command: 'refresh';
+}
+
+export interface RequestRemoveWorktree extends RepoRequest {
+	readonly command: 'removeWorktree';
+	readonly path: string;
+	readonly force: boolean;
+}
+export interface ResponseRemoveWorktree extends ResponseWithErrorInfo {
+	readonly command: 'removeWorktree';
 }
 
 export interface RequestRenameBranch extends RepoRequest {
@@ -1329,6 +1366,7 @@ export type RequestMessage =
 	| RequestPushStash
 	| RequestPushTag
 	| RequestRebase
+	| RequestRemoveWorktree
 	| RequestRenameBranch
 	| RequestRescanForRepos
 	| RequestResetFileToRevision
@@ -1396,6 +1434,7 @@ export type ResponseMessage =
 	| ResponseContinueRebase
 	| ResponseRebase
 	| ResponseRefresh
+	| ResponseRemoveWorktree
 	| ResponseRenameBranch
 	| ResponseResetFileToRevision
 	| ResponseResetToCommit

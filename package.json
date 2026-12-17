@@ -1,7 +1,7 @@
 {
 	"name": "git-graph-plus",
 	"displayName": "Git Graph Plus",
-	"version": "1.30.0-alpha14",
+	"version": "1.30.0-alpha18",
 	"publisher": "carica",
 	"author": {
 		"name": "Michael Hutchison",
@@ -95,12 +95,43 @@
 				"command": "git-graph-plus.openFile",
 				"title": "Open File",
 				"icon": "$(go-to-file)",
-				"enablement": "isInDiffEditor && resourceScheme == git-graph && git-graph-plus:codiconsSupported"
+				"enablement": "isInDiffEditor && resourceScheme == git-graph-plus && git-graph-plus:codiconsSupported"
 			},
 			{
 				"category": "Git Graph",
 				"command": "git-graph-plus.toggleInlineBlame",
 				"title": "Toggle Inline Blame Annotations"
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph-plus.openChangesWithPrevious",
+				"title": "Open Changes with Previous Revision"
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph-plus.openChangesWithRevision",
+				"title": "Open Changes with Revision..."
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph-plus.openChangesWithRef",
+				"title": "Open Changes with Branch or Tag..."
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph-plus.openFileAtRevision",
+				"title": "Open File at Revision..."
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph-plus.showFileHistory",
+				"title": "Show File History"
+			}
+		],
+		"submenus": [
+			{
+				"id": "git-graph-plus.fileContext",
+				"label": "Git Graph"
 			}
 		],
 		"configuration": {
@@ -197,6 +228,10 @@
 								"copyName": {
 									"type": "boolean",
 									"title": "Copy Branch Name to Clipboard"
+								},
+								"removeWorktree": {
+									"type": "boolean",
+									"title": "Remove Worktree..."
 								}
 							}
 						},
@@ -1507,14 +1542,70 @@
 			"commandPalette": [
 				{
 					"command": "git-graph-plus.openFile",
-					"when": "isInDiffEditor && resourceScheme == git-graph && git-graph-plus:codiconsSupported"
+					"when": "isInDiffEditor && resourceScheme == git-graph-plus && git-graph-plus:codiconsSupported"
+				},
+				{
+					"command": "git-graph-plus.openChangesWithPrevious",
+					"when": "resourceScheme == file"
+				},
+				{
+					"command": "git-graph-plus.openChangesWithRevision",
+					"when": "resourceScheme == file"
+				},
+				{
+					"command": "git-graph-plus.openChangesWithRef",
+					"when": "resourceScheme == file"
+				},
+				{
+					"command": "git-graph-plus.openFileAtRevision",
+					"when": "resourceScheme == file"
+				},
+				{
+					"command": "git-graph-plus.showFileHistory",
+					"when": "resourceScheme == file"
+				}
+			],
+			"editor/context": [
+				{
+					"submenu": "git-graph-plus.fileContext",
+					"when": "resourceScheme == file",
+					"group": "9_gitGraph"
+				}
+			],
+			"editor/title/context": [
+				{
+					"submenu": "git-graph-plus.fileContext",
+					"when": "resourceScheme == file",
+					"group": "9_gitGraph"
+				}
+			],
+			"git-graph-plus.fileContext": [
+				{
+					"command": "git-graph-plus.openChangesWithPrevious",
+					"group": "1_changes@1"
+				},
+				{
+					"command": "git-graph-plus.openChangesWithRevision",
+					"group": "1_changes@2"
+				},
+				{
+					"command": "git-graph-plus.openChangesWithRef",
+					"group": "1_changes@3"
+				},
+				{
+					"command": "git-graph-plus.showFileHistory",
+					"group": "2_history@1"
+				},
+				{
+					"command": "git-graph-plus.openFileAtRevision",
+					"group": "2_history@2"
 				}
 			],
 			"editor/title": [
 				{
 					"command": "git-graph-plus.openFile",
 					"group": "navigation",
-					"when": "isInDiffEditor && resourceScheme == git-graph && git-graph-plus:codiconsSupported"
+					"when": "isInDiffEditor && resourceScheme == git-graph-plus && git-graph-plus:codiconsSupported"
 				}
 			],
 			"scm/title": [

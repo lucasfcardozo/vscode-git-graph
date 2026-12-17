@@ -1433,7 +1433,8 @@ describe('GitGraphView', () => {
 					repo: '/path/to/repo',
 					branchName: 'feature-1',
 					forceDelete: false,
-					deleteOnRemotes: []
+					deleteOnRemotes: [],
+					removeWorktree: null
 				});
 
 				// Assert
@@ -1469,7 +1470,8 @@ describe('GitGraphView', () => {
 					repo: '/path/to/repo',
 					branchName: 'feature-1',
 					forceDelete: false,
-					deleteOnRemotes: ['origin', 'upstream']
+					deleteOnRemotes: ['origin', 'upstream'],
+					removeWorktree: null
 				});
 
 				// Assert
@@ -1502,7 +1504,8 @@ describe('GitGraphView', () => {
 					repo: '/path/to/repo',
 					branchName: 'feature-1',
 					forceDelete: false,
-					deleteOnRemotes: ['origin', 'upstream']
+					deleteOnRemotes: ['origin', 'upstream'],
+					removeWorktree: null
 				});
 
 				// Assert
@@ -1516,6 +1519,82 @@ describe('GitGraphView', () => {
 							branchName: 'feature-1',
 							deleteOnRemotes: ['origin', 'upstream'],
 							errors: [deleteBranchResolvedValue]
+						}
+					]);
+				});
+			});
+
+			it('Should remove the worktree of a branch, and then delete the branch', async () => {
+				// Setup
+				const removeWorktreeResolvedValue = null;
+				const deleteBranchResolvedValue = null;
+				const spyOnRemoveWorktree = jest.spyOn(dataSource, 'removeWorktree');
+				const spyOnDeleteBranch = jest.spyOn(dataSource, 'deleteBranch');
+				const spyOnCheckReposExist = jest.spyOn(repoManager, 'checkReposExist');
+				spyOnRemoveWorktree.mockResolvedValueOnce(removeWorktreeResolvedValue);
+				spyOnDeleteBranch.mockResolvedValueOnce(deleteBranchResolvedValue);
+				spyOnCheckReposExist.mockResolvedValueOnce(true);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'deleteBranch',
+					repo: '/path/to/repo',
+					branchName: 'feature-1',
+					forceDelete: false,
+					deleteOnRemotes: [],
+					removeWorktree: { path: '/path/to/worktree', force: true }
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnRemoveWorktree).toHaveBeenCalledWith('/path/to/repo', '/path/to/worktree', true);
+					expect(spyOnCheckReposExist).toHaveBeenCalledTimes(1);
+					expect(spyOnDeleteBranch).toHaveBeenCalledWith('/path/to/repo', 'feature-1', false);
+					expect(spyOnRemoveWorktree.mock.invocationCallOrder[0]).toBeLessThan(spyOnDeleteBranch.mock.invocationCallOrder[0]);
+					expect(messages).toStrictEqual([
+						{
+							command: 'deleteBranch',
+							repo: '/path/to/repo',
+							branchName: 'feature-1',
+							deleteOnRemotes: [],
+							errors: [deleteBranchResolvedValue]
+						}
+					]);
+				});
+			});
+
+			it('Shouldn\'t delete a branch if an error occurred when removing its worktree', async () => {
+				// Setup
+				const removeWorktreeResolvedValue = 'error message';
+				const spyOnRemoveWorktree = jest.spyOn(dataSource, 'removeWorktree');
+				const spyOnDeleteBranch = jest.spyOn(dataSource, 'deleteBranch');
+				const spyOnDeleteRemoteBranch = jest.spyOn(dataSource, 'deleteRemoteBranch');
+				const spyOnCheckReposExist = jest.spyOn(repoManager, 'checkReposExist');
+				spyOnRemoveWorktree.mockResolvedValueOnce(removeWorktreeResolvedValue);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'deleteBranch',
+					repo: '/path/to/repo',
+					branchName: 'feature-1',
+					forceDelete: false,
+					deleteOnRemotes: ['origin'],
+					removeWorktree: { path: '/path/to/worktree', force: false }
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnRemoveWorktree).toHaveBeenCalledWith('/path/to/repo', '/path/to/worktree', false);
+					expect(spyOnCheckReposExist).not.toHaveBeenCalled();
+					expect(spyOnDeleteBranch).not.toHaveBeenCalled();
+					expect(spyOnDeleteRemoteBranch).not.toHaveBeenCalled();
+					expect(messages).toStrictEqual([
+						{
+							command: 'deleteBranch',
+							repo: '/path/to/repo',
+							branchName: 'feature-1',
+							deleteOnRemotes: ['origin'],
+							errors: [removeWorktreeResolvedValue]
 						}
 					]);
 				});
@@ -2320,6 +2399,7 @@ describe('GitGraphView', () => {
 					head: 'master',
 					remotes: ['origin', 'upstream'],
 					stashes: [],
+					worktrees: {},
 					error: null
 				};
 				const spyOnGetRepoInfo = jest.spyOn(dataSource, 'getRepoInfo');
@@ -2354,6 +2434,7 @@ describe('GitGraphView', () => {
 							head: getRepoInfoResolvedValue.head,
 							remotes: getRepoInfoResolvedValue.remotes,
 							stashes: getRepoInfoResolvedValue.stashes,
+							worktrees: getRepoInfoResolvedValue.worktrees,
 							isRepo: true,
 							rebaseInProgress: false,
 							error: getRepoInfoResolvedValue.error
@@ -2371,6 +2452,7 @@ describe('GitGraphView', () => {
 					head: 'master',
 					remotes: ['origin', 'upstream'],
 					stashes: [],
+					worktrees: {},
 					error: null
 				};
 				const spyOnGetRepoInfo = jest.spyOn(dataSource, 'getRepoInfo');
@@ -2404,6 +2486,7 @@ describe('GitGraphView', () => {
 							head: getRepoInfoResolvedValue.head,
 							remotes: getRepoInfoResolvedValue.remotes,
 							stashes: getRepoInfoResolvedValue.stashes,
+							worktrees: getRepoInfoResolvedValue.worktrees,
 							isRepo: true,
 							rebaseInProgress: false,
 							error: getRepoInfoResolvedValue.error
@@ -2421,6 +2504,7 @@ describe('GitGraphView', () => {
 					head: 'master',
 					remotes: ['origin', 'upstream'],
 					stashes: [],
+					worktrees: {},
 					error: 'error message'
 				};
 				const spyOnGetRepoInfo = jest.spyOn(dataSource, 'getRepoInfo');
@@ -2455,6 +2539,7 @@ describe('GitGraphView', () => {
 							head: getRepoInfoResolvedValue.head,
 							remotes: getRepoInfoResolvedValue.remotes,
 							stashes: getRepoInfoResolvedValue.stashes,
+							worktrees: getRepoInfoResolvedValue.worktrees,
 							isRepo: true,
 							rebaseInProgress: false,
 							error: getRepoInfoResolvedValue.error
@@ -2472,6 +2557,7 @@ describe('GitGraphView', () => {
 					head: 'master',
 					remotes: ['origin', 'upstream'],
 					stashes: [],
+					worktrees: {},
 					error: 'error message'
 				};
 				const spyOnGetRepoInfo = jest.spyOn(dataSource, 'getRepoInfo');
@@ -2506,6 +2592,7 @@ describe('GitGraphView', () => {
 							head: getRepoInfoResolvedValue.head,
 							remotes: getRepoInfoResolvedValue.remotes,
 							stashes: getRepoInfoResolvedValue.stashes,
+							worktrees: getRepoInfoResolvedValue.worktrees,
 							isRepo: false,
 							rebaseInProgress: false,
 							error: null
@@ -3047,6 +3134,65 @@ describe('GitGraphView', () => {
 							actionOn: RebaseActionOn.Branch,
 							interactive: false,
 							error: rebaseResolvedValue
+						}
+					]);
+				});
+			});
+		});
+
+		describe('removeWorktree', () => {
+			it('Should remove a worktree', async () => {
+				// Setup
+				const removeWorktreeResolvedValue = null;
+				const spyOnRemoveWorktree = jest.spyOn(dataSource, 'removeWorktree');
+				const spyOnCheckReposExist = jest.spyOn(repoManager, 'checkReposExist');
+				spyOnRemoveWorktree.mockResolvedValueOnce(removeWorktreeResolvedValue);
+				spyOnCheckReposExist.mockResolvedValueOnce(true);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'removeWorktree',
+					repo: '/path/to/repo',
+					path: '/path/to/worktree',
+					force: false
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnRemoveWorktree).toHaveBeenCalledWith('/path/to/repo', '/path/to/worktree', false);
+					expect(spyOnCheckReposExist).toHaveBeenCalledTimes(1);
+					expect(messages).toStrictEqual([
+						{
+							command: 'removeWorktree',
+							error: removeWorktreeResolvedValue
+						}
+					]);
+				});
+			});
+
+			it('Should return the error when the worktree can\'t be removed', async () => {
+				// Setup
+				const removeWorktreeResolvedValue = 'error message';
+				const spyOnRemoveWorktree = jest.spyOn(dataSource, 'removeWorktree');
+				const spyOnCheckReposExist = jest.spyOn(repoManager, 'checkReposExist');
+				spyOnRemoveWorktree.mockResolvedValueOnce(removeWorktreeResolvedValue);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'removeWorktree',
+					repo: '/path/to/repo',
+					path: '/path/to/worktree',
+					force: true
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnRemoveWorktree).toHaveBeenCalledWith('/path/to/repo', '/path/to/worktree', true);
+					expect(spyOnCheckReposExist).not.toHaveBeenCalled();
+					expect(messages).toStrictEqual([
+						{
+							command: 'removeWorktree',
+							error: removeWorktreeResolvedValue
 						}
 					]);
 				});

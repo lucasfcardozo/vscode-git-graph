@@ -35,6 +35,23 @@ export function getPathFromStr(str: string) {
 }
 
 /**
+ * Is the hash the "Uncommitted Changes" row of the repository (`*`) or of a linked worktree (`*<path>`).
+ * @param hash The commit hash.
+ */
+export function isUncommitted(hash: string) {
+	return hash.charAt(0) === UNCOMMITTED;
+}
+
+/**
+ * Get the path of the worktree an "Uncommitted Changes" row belongs to.
+ * @param hash The commit hash.
+ * @returns The path of the worktree, or NULL if the row belongs to the repository itself.
+ */
+export function uncommittedWorktreePath(hash: string) {
+	return hash.length > UNCOMMITTED.length ? hash.substring(UNCOMMITTED.length) : null;
+}
+
+/**
  * Get the path with a trailing slash.
  * @param path The path.
  * @returns The path with a trailing slash.
@@ -464,6 +481,26 @@ export async function viewDiffWithWorkingFile(repo: string, hash: string, filePa
 		: GitFileStatus.Deleted;
 
 	return viewDiff(repo, hash, UNCOMMITTED, filePath, newFilePath, type);
+}
+
+/**
+ * Open the Visual Studio Code Diff View to display the changes of a file between a branch or tag and the working tree.
+ * @param repo The repository the file is contained in.
+ * @param ref The branch or tag name of the left-side of the Diff View.
+ * @param filePath The relative path of the file within the repository.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+export function viewDiffWithRef(repo: string, ref: string, filePath: string) {
+	const pathComponents = filePath.split('/');
+	const title = pathComponents[pathComponents.length - 1] + ' (' + ref + ' ↔ Working Tree)';
+
+	return vscode.commands.executeCommand('vscode.diff', encodeDiffDocUri(repo, filePath, ref, GitFileStatus.Modified, DiffSide.Old), vscode.Uri.file(path.join(repo, filePath)), title, {
+		preview: true,
+		viewColumn: getConfig().openNewTabEditorGroup
+	}).then(
+		() => null,
+		() => 'Visual Studio Code was unable to load the diff editor for ' + filePath + '.'
+	);
 }
 
 /**

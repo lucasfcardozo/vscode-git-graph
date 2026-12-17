@@ -73,7 +73,7 @@ describe('CommandManager', () => {
 
 	it('Should construct a CommandManager, and be disposed', () => {
 		// Assert
-		expect(commandManager['disposables']).toHaveLength(11);
+		expect(commandManager['disposables']).toHaveLength(16);
 		expect(commandManager['gitExecutable']).toStrictEqual({
 			path: '/path/to/git',
 			version: '2.25.0'
@@ -1358,6 +1358,537 @@ describe('CommandManager', () => {
 			expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph-plus.openFile');
 			expect(spyOnOpenFile).toHaveBeenCalledWith('/path/to/repo', 'subfolder/modified.txt', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', dataSource, vscode.ViewColumn.Active);
 			expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open File: Error Message');
+		});
+	});
+
+	describe('File context commands', () => {
+		const fileUri = vscode.Uri.file('/path/to/repo/subfolder/file.txt');
+		const renamedEntry = {
+			hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+			author: 'Test Author',
+			date: date.now - 5,
+			subject: 'Rename file',
+			status: GitFileStatus.Renamed,
+			oldFilePath: 'subfolder/old.txt',
+			newFilePath: 'subfolder/file.txt'
+		};
+		const olderEntry = {
+			hash: '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c',
+			author: 'Other Author',
+			date: date.now - 5,
+			subject: 'Edit old file',
+			status: GitFileStatus.Modified,
+			oldFilePath: 'subfolder/old.txt',
+			newFilePath: 'subfolder/old.txt'
+		};
+		let spyOnGetRepoContainingFile: jest.SpyInstance, spyOnGetFileHistory: jest.SpyInstance, spyOnHasChangesAgainstHead: jest.SpyInstance, spyOnGetRefNames: jest.SpyInstance;
+		let spyOnViewDiff: jest.SpyInstance, spyOnViewDiffWithRef: jest.SpyInstance, spyOnViewFileAtRevision: jest.SpyInstance;
+		beforeAll(() => {
+			spyOnGetRepoContainingFile = jest.spyOn(repoManager, 'getRepoContainingFile');
+			spyOnGetFileHistory = jest.spyOn(dataSource, 'getFileHistory');
+			spyOnHasChangesAgainstHead = jest.spyOn(dataSource, 'hasChangesAgainstHead');
+			spyOnGetRefNames = jest.spyOn(dataSource, 'getRefNames');
+			spyOnViewDiff = jest.spyOn(utils, 'viewDiff');
+			spyOnViewDiffWithRef = jest.spyOn(utils, 'viewDiffWithRef');
+			spyOnViewFileAtRevision = jest.spyOn(utils, 'viewFileAtRevision');
+		});
+		beforeEach(() => {
+			spyOnGetRepoContainingFile.mockReturnValue('/path/to/repo');
+			vscode.window.showErrorMessage.mockResolvedValue(null);
+		});
+		afterEach(() => {
+			spyOnGetRepoContainingFile.mockReset();
+			vscode.window.showErrorMessage.mockReset();
+		});
+
+		const pickItem = (label: string) => (items: { label: string }[]) => Promise.resolve(items.find((item) => item.label === label));
+
+		describe('git-graph-plus.openChangesWithPrevious', () => {
+			it('Should open HEAD ↔ working file when the file has changes against HEAD', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				spyOnHasChangesAgainstHead.mockResolvedValueOnce(true);
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', 'HEAD', utils.UNCOMMITTED, 'subfolder/file.txt', 'subfolder/file.txt', GitFileStatus.Modified);
+				});
+				expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph-plus.openChangesWithPrevious');
+				expect(spyOnGetRepoContainingFile).toHaveBeenCalledWith('/path/to/repo/subfolder/file.txt');
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 1);
+				expect(spyOnHasChangesAgainstHead).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt');
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should open the change of the last commit that touched the file when it matches HEAD', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				spyOnHasChangesAgainstHead.mockResolvedValueOnce(false);
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', renamedEntry.hash, renamedEntry.hash, 'subfolder/old.txt', 'subfolder/file.txt', GitFileStatus.Renamed);
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 1);
+			});
+
+			it('Should use the file of the active text editor when no URI is provided', async () => {
+				// Setup
+				vscode.window.activeTextEditor = { document: { uri: fileUri } };
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				spyOnHasChangesAgainstHead.mockResolvedValueOnce(false);
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious');
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', renamedEntry.hash, renamedEntry.hash, 'subfolder/old.txt', 'subfolder/file.txt', GitFileStatus.Renamed);
+				});
+				expect(spyOnGetRepoContainingFile).toHaveBeenCalledWith('/path/to/repo/subfolder/file.txt');
+			});
+
+			it('Should display an error message when the file isn\'t in a known repository', async () => {
+				// Setup
+				spyOnGetRepoContainingFile.mockReturnValue(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Previous Revision: The command needs a file in a repository known to Git Graph.');
+				});
+				expect(spyOnGetFileHistory).not.toHaveBeenCalled();
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+			});
+
+			it('Should display an error message when the URI isn\'t a file on disk', async () => {
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', vscode.Uri.file('/path/to/repo/subfolder/file.txt').with({ scheme: 'git-graph-plus' }));
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Previous Revision: The command needs a file in a repository known to Git Graph.');
+				});
+				expect(spyOnGetRepoContainingFile).not.toHaveBeenCalled();
+				expect(spyOnGetFileHistory).not.toHaveBeenCalled();
+			});
+
+			it('Should display an error message when the file has no committed history', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([]);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Previous Revision: The file subfolder/file.txt has no committed history.');
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 1);
+				expect(spyOnHasChangesAgainstHead).not.toHaveBeenCalled();
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message thrown by git', async () => {
+				// Setup
+				spyOnGetFileHistory.mockRejectedValueOnce('error message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithPrevious', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Previous Revision: error message');
+				});
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('git-graph-plus.openChangesWithRevision', () => {
+			it('Should open the picked revision ↔ working file, following a rename since that revision', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry, olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, utils.UNCOMMITTED, 'subfolder/old.txt', 'subfolder/file.txt', GitFileStatus.Renamed);
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 300);
+				expect(vscode.window.showQuickPick.mock.calls[0][0]).toStrictEqual([
+					{ label: 'Rename file', description: 'Test Author, 5 seconds ago', detail: '1a2b3c4d', entry: renamedEntry },
+					{ label: 'Edit old file', description: 'Other Author, 5 seconds ago', detail: '2b3c4d5e', entry: olderEntry }
+				]);
+				expect(vscode.window.showQuickPick.mock.calls[0][1]).toStrictEqual({
+					placeHolder: 'Select the revision to compare with the working file:',
+					canPickMany: false,
+					matchOnDescription: true,
+					matchOnDetail: true
+				});
+			});
+
+			it('Should open the picked revision ↔ working file as a modification when the path is unchanged', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry, olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Rename file'));
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', renamedEntry.hash, utils.UNCOMMITTED, 'subfolder/file.txt', 'subfolder/file.txt', GitFileStatus.Modified);
+				});
+			});
+
+			it('Should do nothing when the Quick Pick is dismissed', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message returned by the diff view', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Rename file'));
+				spyOnViewDiff.mockResolvedValueOnce('Error Message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Revision: Error Message');
+				});
+			});
+		});
+
+		describe('git-graph-plus.openChangesWithRef', () => {
+			it('Should open the picked branch or tag ↔ working file', async () => {
+				// Setup
+				spyOnGetRefNames.mockResolvedValueOnce([{ name: 'main', kind: 'branch' }, { name: 'origin/main', kind: 'remote' }, { name: 'v1.0.0', kind: 'tag' }]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('origin/main'));
+				spyOnViewDiffWithRef.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRef', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiffWithRef).toHaveBeenCalledWith('/path/to/repo', 'origin/main', 'subfolder/file.txt');
+				});
+				expect(spyOnGetRefNames).toHaveBeenCalledWith('/path/to/repo');
+				expect(vscode.window.showQuickPick.mock.calls[0][0]).toStrictEqual([
+					{ label: 'main', description: 'Branch' },
+					{ label: 'origin/main', description: 'Remote Branch' },
+					{ label: 'v1.0.0', description: 'Tag' }
+				]);
+				expect(vscode.window.showQuickPick.mock.calls[0][1]).toStrictEqual({
+					placeHolder: 'Select the branch or tag to compare with the working file:',
+					canPickMany: false,
+					matchOnDescription: true
+				});
+			});
+
+			it('Should display an error message when the repository has no branches or tags', async () => {
+				// Setup
+				spyOnGetRefNames.mockResolvedValueOnce([]);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRef', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Branch or Tag: The repository has no branches or tags.');
+				});
+				expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+				expect(spyOnViewDiffWithRef).not.toHaveBeenCalled();
+			});
+
+			it('Should do nothing when the Quick Pick is dismissed', async () => {
+				// Setup
+				spyOnGetRefNames.mockResolvedValueOnce([{ name: 'main', kind: 'branch' }]);
+				vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRef', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				expect(spyOnViewDiffWithRef).not.toHaveBeenCalled();
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message thrown by git', async () => {
+				// Setup
+				spyOnGetRefNames.mockRejectedValueOnce('error message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRef', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Branch or Tag: error message');
+				});
+				expect(spyOnGetRefNames).toHaveBeenCalledWith('/path/to/repo');
+				expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+				expect(spyOnViewDiffWithRef).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message returned by the diff view', async () => {
+				// Setup
+				spyOnGetRefNames.mockResolvedValueOnce([{ name: 'main', kind: 'branch' }]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('main'));
+				spyOnViewDiffWithRef.mockResolvedValueOnce('Error Message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openChangesWithRef', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open Changes with Branch or Tag: Error Message');
+				});
+				expect(spyOnViewDiffWithRef).toHaveBeenCalledWith('/path/to/repo', 'main', 'subfolder/file.txt');
+			});
+		});
+
+		describe('git-graph-plus.openFileAtRevision', () => {
+			it('Should open the file at the picked revision, with its path at that revision', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry, olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				spyOnViewFileAtRevision.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openFileAtRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewFileAtRevision).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, 'subfolder/old.txt');
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 300);
+				expect(vscode.window.showQuickPick.mock.calls[0][1]).toStrictEqual({
+					placeHolder: 'Select the revision of the file to open:',
+					canPickMany: false,
+					matchOnDescription: true,
+					matchOnDetail: true
+				});
+			});
+
+			it('Should display an error message when the file has no committed history', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([]);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openFileAtRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open File at Revision: The file subfolder/file.txt has no committed history.');
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 300);
+				expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+				expect(spyOnViewFileAtRevision).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message returned when opening the file', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				spyOnViewFileAtRevision.mockResolvedValueOnce('Error Message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openFileAtRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open File at Revision: Error Message');
+				});
+				expect(spyOnViewFileAtRevision).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, 'subfolder/old.txt');
+			});
+
+			it('Should do nothing when the Quick Pick is dismissed', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.openFileAtRevision', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				expect(spyOnViewFileAtRevision).not.toHaveBeenCalled();
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('git-graph-plus.showFileHistory', () => {
+			it('Should list the commits of the file, then the actions of the picked commit', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([renamedEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Rename file'));
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Open Changes'));
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', renamedEntry.hash, renamedEntry.hash, 'subfolder/old.txt', 'subfolder/file.txt', GitFileStatus.Renamed);
+				});
+				expect(spyOnGetFileHistory).toHaveBeenCalledWith('/path/to/repo', 'subfolder/file.txt', 300);
+				expect(vscode.window.showQuickPick.mock.calls[0][1]).toStrictEqual({
+					placeHolder: 'Select a commit that changed subfolder/file.txt:',
+					canPickMany: false,
+					matchOnDescription: true,
+					matchOnDetail: true
+				});
+				expect(vscode.window.showQuickPick.mock.calls[1][0].map((item: { label: string }) => item.label)).toStrictEqual(['Open Changes', 'Open Changes with Working File', 'Open File at Revision', 'View Commit in Git Graph']);
+				expect(vscode.window.showQuickPick.mock.calls[1][1]).toStrictEqual({
+					placeHolder: '1a2b3c4d: Rename file',
+					canPickMany: false
+				});
+			});
+
+			it('Should open the picked commit ↔ working file', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Open Changes with Working File'));
+				spyOnViewDiff.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, utils.UNCOMMITTED, 'subfolder/old.txt', 'subfolder/file.txt', GitFileStatus.Renamed);
+				});
+			});
+
+			it('Should open the file at the picked commit', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Open File at Revision'));
+				spyOnViewFileAtRevision.mockResolvedValueOnce(null);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewFileAtRevision).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, 'subfolder/old.txt');
+				});
+			});
+
+			it('Should view the picked commit in the Git Graph View', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('View Commit in Git Graph'));
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnGitGraphViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, {
+						repo: '/path/to/repo',
+						commitDetails: { commitHash: olderEntry.hash, compareWithHash: null }
+					});
+				});
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should do nothing when the action Quick Pick is dismissed', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(2);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+				expect(spyOnViewFileAtRevision).not.toHaveBeenCalled();
+				expect(spyOnGitGraphViewCreateOrShow).not.toHaveBeenCalled();
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should not show the actions when the commit Quick Pick is dismissed', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				expect(vscode.window.showQuickPick).toHaveBeenCalledTimes(1);
+				expect(spyOnViewDiff).not.toHaveBeenCalled();
+				expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+			});
+
+			it('Should display the error message returned by the picked action', async () => {
+				// Setup
+				spyOnGetFileHistory.mockResolvedValueOnce([olderEntry]);
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Edit old file'));
+				vscode.window.showQuickPick.mockImplementationOnce(pickItem('Open Changes'));
+				spyOnViewDiff.mockResolvedValueOnce('Error Message');
+
+				// Run
+				vscode.commands.executeCommand('git-graph-plus.showFileHistory', fileUri);
+
+				// Assert
+				await waitForExpect(() => {
+					expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Show File History: Error Message');
+				});
+				expect(spyOnViewDiff).toHaveBeenCalledWith('/path/to/repo', olderEntry.hash, olderEntry.hash, 'subfolder/old.txt', 'subfolder/old.txt', GitFileStatus.Modified);
+			});
 		});
 	});
 });

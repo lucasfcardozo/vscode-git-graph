@@ -332,7 +332,9 @@ export class GitGraphView extends Disposable {
 				});
 				break;
 			case 'deleteBranch':
-				errorInfos = [await this.dataSource.deleteBranch(msg.repo, msg.branchName, msg.forceDelete)];
+				// Git refuses to delete a branch checked out in a worktree, so the worktree is removed first
+				errorInfos = [msg.removeWorktree !== null ? await this.removeWorktree(msg.repo, msg.removeWorktree.path, msg.removeWorktree.force) : null];
+				if (errorInfos[0] === null) errorInfos = [await this.dataSource.deleteBranch(msg.repo, msg.branchName, msg.forceDelete)];
 				if (errorInfos[0] === null) {
 					for (let i = 0; i < msg.deleteOnRemotes.length; i++) {
 						errorInfos.push(await this.dataSource.deleteRemoteBranch(msg.repo, msg.branchName, msg.deleteOnRemotes[i]));
@@ -579,6 +581,12 @@ export class GitGraphView extends Disposable {
 						error: await this.dataSource.rebase(msg.repo, msg.obj, msg.actionOn, msg.ignoreDate, false)
 					});
 				}
+				break;
+			case 'removeWorktree':
+				this.sendMessage({
+					command: 'removeWorktree',
+					error: await this.removeWorktree(msg.repo, msg.path, msg.force)
+				});
 				break;
 			case 'renameBranch':
 				this.sendMessage({
@@ -868,6 +876,22 @@ export class GitGraphView extends Disposable {
 			lastActiveRepo: this.extensionState.getLastActiveRepo(),
 			loadViewTo: loadViewTo
 		});
+	}
+
+
+	/* Git Action Methods */
+
+	/**
+	 * Remove a linked worktree of a repository, and forget it if it was a known repository.
+	 * @param repo The path of the repository.
+	 * @param worktreePath The path of the worktree.
+	 * @param force Should force the worktree to be removed (even if it has modified or untracked files).
+	 * @returns The ErrorInfo from the executed command.
+	 */
+	private async removeWorktree(repo: string, worktreePath: string, force: boolean) {
+		const error = await this.dataSource.removeWorktree(repo, worktreePath, force);
+		if (error === null) await this.repoManager.checkReposExist();
+		return error;
 	}
 }
 
