@@ -419,7 +419,7 @@ class Config {
 	 * Get the value of the `git-graph-plus.repository.fetchAndPrune` Extension Setting.
 	 */
 	get fetchAndPrune() {
-		return !!this.getRenamedExtensionSetting('repository.fetchAndPrune', 'fetchAndPrune', false);
+		return !!this.getRenamedExtensionSetting('repository.fetchAndPrune', 'fetchAndPrune', true);
 	}
 
 	/**

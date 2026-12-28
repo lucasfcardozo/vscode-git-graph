@@ -129,6 +129,11 @@ describe('uncommittedWorktreePath', () => {
 		// Assert
 		expect(uncommittedWorktreePath(UNCOMMITTED)).toBe(null);
 	});
+
+	it('Should return NULL for a commit hash', () => {
+		// Assert
+		expect(uncommittedWorktreePath('1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b')).toBe(null);
+	});
 });
 
 describe('pathWithTrailingSlash', () => {

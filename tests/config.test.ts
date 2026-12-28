@@ -2630,7 +2630,7 @@ describe('Config', () => {
 		});
 	});
 
-	describe('fetchAndPrune', testRenamedBooleanExtensionSetting('fetchAndPrune', 'repository.fetchAndPrune', 'fetchAndPrune', false));
+	describe('fetchAndPrune', testRenamedBooleanExtensionSetting('fetchAndPrune', 'repository.fetchAndPrune', 'fetchAndPrune', true));
 
 	describe('fetchAndPruneTags', testBooleanExtensionSetting('fetchAndPruneTags', 'repository.fetchAndPruneTags', false));
 
@@ -3127,7 +3127,7 @@ describe('Config', () => {
 			const value = config.fetchAndPrune;
 
 			// Assert
-			expect(value).toBe(false);
+			expect(value).toBe(true);
 		});
 	});
 

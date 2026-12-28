@@ -1,7 +1,7 @@
 {
 	"name": "git-graph-plus",
 	"displayName": "Git Graph Plus",
-	"version": "1.30.0-alpha18",
+	"version": "1.30.0-alpha19",
 	"publisher": "carica",
 	"author": {
 		"name": "Michael Hutchison",
@@ -1075,7 +1075,7 @@
 				},
 				"git-graph-plus.repository.fetchAndPrune": {
 					"type": "boolean",
-					"default": false,
+					"default": true,
 					"description": "Before fetching from remote(s) using the Fetch button on the Git Graph View Control Bar, remove any remote-tracking references that no longer exist on the remote(s)."
 				},
 				"git-graph-plus.repository.fetchAndPruneTags": {

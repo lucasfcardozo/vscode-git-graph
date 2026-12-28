@@ -48,7 +48,7 @@ export function isUncommitted(hash: string) {
  * @returns The path of the worktree, or NULL if the row belongs to the repository itself.
  */
 export function uncommittedWorktreePath(hash: string) {
-	return hash.length > UNCOMMITTED.length ? hash.substring(UNCOMMITTED.length) : null;
+	return isUncommitted(hash) && hash.length > UNCOMMITTED.length ? hash.substring(UNCOMMITTED.length) : null;
 }
 
 /**
