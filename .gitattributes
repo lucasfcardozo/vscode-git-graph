@@ -1,0 +1,3 @@
+# ESLint requires CRLF line endings. Keep Git from converting them when the repository is used on different platforms.
+*.ts -text
+*.css -text
