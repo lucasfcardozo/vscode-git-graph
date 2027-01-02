@@ -2401,7 +2401,7 @@ describe('Config', () => {
 		});
 	});
 
-	describe('fetchAvatars', testRenamedBooleanExtensionSetting('fetchAvatars', 'repository.commits.fetchAvatars', 'fetchAvatars', false));
+	describe('fetchAvatars', testRenamedBooleanExtensionSetting('fetchAvatars', 'repository.commits.fetchAvatars', 'fetchAvatars', true));
 
 	describe('initialLoadCommits', () => {
 		it('Should return the configured value', () => {
