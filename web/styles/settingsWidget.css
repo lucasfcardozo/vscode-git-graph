@@ -8,7 +8,9 @@
 	padding:0 10px 4px 10px;
 	z-index:31;
 	background-color:var(--vscode-editorWidget-background);
-	box-shadow:0 2px 8px var(--vscode-widget-shadow);
+	border:1px solid var(--gg-overlay-border);
+	border-top:0;
+	border-radius:0 0 var(--gg-radius-m) var(--gg-radius-m);
 	line-height:17px;
 	font-size:13px;
 	color:var(--vscode-editorSuggestWidget-foreground);
@@ -22,6 +24,7 @@
 }
 #settingsWidget.active{
 	top:0;
+	box-shadow:var(--gg-shadow);
 }
 #settingsWidget.transition{
 	transition:top .2s linear;
@@ -183,7 +186,7 @@
 }
 
 .settingsSection label > input[type=checkbox]:checked ~ .customCheckbox:after{
-	border-color:var(--vscode-editorSuggestWidget-foreground);
+	border-color:var(--gg-field-foreground);
 }
 
 .settingsSectionButtons > div.editBtn svg{

@@ -11,14 +11,15 @@
 	display:inline-block;
 }
 .dropdownCurrentValue{
-	background-color:rgba(128,128,128,0.15);
-	border:1px solid rgba(128,128,128,0.5);
-	border-radius:13px;
+	background-color:var(--gg-field);
+	border:1px solid var(--gg-field-border);
+	border-radius:var(--gg-radius-s);
 	box-sizing:border-box;
 	height:26px;
 	line-height:24px;
-	padding-left:12px;
-	padding-right:22px;
+	color:var(--gg-field-foreground);
+	padding-left:8px;
+	padding-right:26px;
 	cursor:pointer;
 	-webkit-user-select:none;
 	user-select:none;
@@ -27,12 +28,11 @@
 	text-overflow:ellipsis;
 }
 .dropdownCurrentValue:hover{
-	background-color:rgba(128,128,128,0.2);
+	border-color:var(--vscode-focusBorder);
 }
 .dropdown.dropdownOpen .dropdownCurrentValue{
-	border-bottom-left-radius:0;
-	border-bottom-right-radius:0;
-	border-bottom-color:transparent;
+	border-color:var(--gg-overlay-border) var(--gg-overlay-border) transparent var(--gg-overlay-border);
+	border-radius:var(--gg-radius-s) var(--gg-radius-s) 0 0;
 }
 .dropdownCurrentValue:after{
 	position:absolute;
@@ -42,10 +42,10 @@
 	width:0;
 	height:0;
 	border:4px solid transparent;
-	border-color:var(--vscode-editor-foreground) transparent transparent transparent;
+	border-color:var(--gg-field-foreground) transparent transparent transparent;
 }
 .dropdown.dropdownOpen .dropdownCurrentValue:after{
-	border-color:transparent transparent var(--vscode-editor-foreground) transparent;
+	border-color:transparent transparent var(--gg-field-foreground) transparent;
 	top:7px;
 }
 
@@ -58,8 +58,9 @@
 	left:0;
 	z-index:19;
 	line-height:20px;
-	border:1px solid rgba(128,128,128,0.5);
-	border-radius:0 0 13px 13px;
+	border:1px solid var(--gg-overlay-border);
+	border-radius:0 0 var(--gg-radius-m) var(--gg-radius-m);
+	box-shadow:var(--gg-shadow);
 	overflow-x:hidden;
 	margin-top:-1px;
 	white-space:nowrap;
@@ -82,7 +83,7 @@
 	padding-right:30px;
 }
 .dropdownOption.selected{
-	background-color:rgba(128,128,128,0.15);
+	background-color:var(--gg-fill);
 }
 .dropdownOption:hover{
 	background-color:var(--vscode-menu-selectionBackground, var(--vscode-menu-background));
@@ -145,9 +146,6 @@ body.vscode-high-contrast .dropdownOption:hover{
 	opacity:0.85;
 }
 
-.dropdown.dropdownOpen .dropdownCurrentValue{
-	border-radius:6px 6px 0 0;
-}
 .dropdown.dropdownOpen .dropdownMenu{
 	display:block;
 }
@@ -161,14 +159,17 @@ body.vscode-high-contrast .dropdownOption:hover{
 .dropdownFilterInput{
 	width:100%;
 	box-sizing:border-box;
-	background:none;
-	border:1px solid rgba(128,128,128,0.5);
+	background-color:var(--gg-field);
+	border:1px solid var(--gg-field-border);
 	outline:none;
-	border-radius:4px;
+	border-radius:var(--gg-radius-s);
 	padding:3px 6px;
 	font-size:13px;
 	line-height:17px;
-	color:var(--vscode-menu-foreground);
+	color:var(--gg-field-foreground);
+}
+.dropdownFilterInput:focus{
+	border-color:var(--vscode-focusBorder);
 }
 
 .dropdownNoResults{

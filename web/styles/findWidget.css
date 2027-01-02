@@ -7,7 +7,9 @@
 	padding:0 10px;
 	z-index:21;
 	background-color:var(--vscode-editorWidget-background);
-	box-shadow:0 2px 8px var(--vscode-widget-shadow);
+	border:1px solid var(--gg-overlay-border);
+	border-top:0;
+	border-radius:0 0 var(--gg-radius-m) var(--gg-radius-m);
 	line-height:34px;
 	font-size:13px;
 	color:var(--vscode-editorSuggestWidget-foreground);
@@ -17,6 +19,7 @@
 }
 .findWidget.active{
 	top:0;
+	box-shadow:var(--gg-shadow);
 }
 .findWidget.transition{
 	transition:top .2s linear;

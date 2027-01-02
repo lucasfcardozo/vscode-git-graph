@@ -1,0 +1,48 @@
+/* Design tokens: the colours, radii & shadows shared by all components. They follow the active Visual Studio Code theme. The fallback values are used when a theme (or an older version of Visual Studio Code) doesn't define a variable. */
+
+body{
+	--gg-border:var(--vscode-panel-border, rgba(128,128,128,0.35));
+	--gg-border-strong:var(--vscode-widget-border, rgba(128,128,128,0.5));
+	--gg-overlay-border:var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,0.5)));
+
+	--gg-fill:rgba(128,128,128,0.15);
+	--gg-divider:rgba(128,128,128,0.45);
+	--gg-hover:var(--vscode-list-hoverBackground, rgba(128,128,128,0.15));
+	--gg-selected:var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,0.25));
+	--gg-toolbar-hover:var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.2));
+	--gg-toolbar-active:var(--vscode-toolbar-activeBackground, rgba(128,128,128,0.3));
+
+	--gg-field:var(--vscode-input-background, rgba(128,128,128,0.1));
+	--gg-field-foreground:var(--vscode-input-foreground, var(--vscode-editor-foreground));
+	--gg-field-border:var(--vscode-input-border, rgba(128,128,128,0.5));
+
+	--gg-button:var(--vscode-button-background, transparent);
+	--gg-button-foreground:var(--vscode-button-foreground, var(--vscode-editor-foreground));
+	--gg-button-hover:var(--vscode-button-hoverBackground, rgba(128,128,128,0.2));
+	--gg-button-secondary:var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
+	--gg-button-secondary-foreground:var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
+	--gg-button-secondary-hover:var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.3));
+	--gg-button-border:var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+
+	--gg-radius-s:3px;
+	--gg-radius-m:5px;
+	--gg-radius-l:8px;
+	--gg-shadow:0 4px 16px var(--vscode-widget-shadow, transparent);
+}
+
+
+/* Surfaces are a tint of the editor background, so that text in the editor foreground is readable on them in every theme */
+
+body{
+	--gg-surface-tint:rgba(0,0,0,0.22);
+}
+body.vscode-light{
+	--gg-surface-tint:rgba(0,0,0,0.03);
+}
+body.vscode-high-contrast{
+	--gg-surface-tint:transparent;
+}
+#controls, #cdv.inline td, #cdv.docked{
+	background-color:var(--vscode-editor-background);
+	background-image:linear-gradient(var(--gg-surface-tint), var(--gg-surface-tint));
+}

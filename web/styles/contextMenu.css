@@ -2,7 +2,9 @@
 	display:block;
 	position:absolute;
 	background-color:var(--vscode-menu-background);
-	box-shadow:0 1px 4px 1px var(--vscode-widget-shadow);
+	border:1px solid var(--gg-overlay-border);
+	border-radius:var(--gg-radius-m);
+	box-shadow:var(--gg-shadow);
 	color:var(--vscode-menu-foreground);
 	list-style-type:none;
 	margin:0;
@@ -10,10 +12,6 @@
 	z-index:10;
 	-webkit-user-select:none;
 	user-select:none;
-}
-body.vscode-high-contrast .contextMenu{
-	outline:1px solid var(--vscode-menu-border, transparent);
-	outline-offset:-1px;
 }
 
 .contextMenu li{
