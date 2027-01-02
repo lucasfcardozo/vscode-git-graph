@@ -1324,29 +1324,17 @@ export class DataSource extends Disposable {
 	 */
 	public async getInteractiveRebaseTodosFromFile(todoFilePath: string): Promise<InteractiveRebaseData | string> {
 		try {
-			const repoPath = todoFilePath.replace(/[/\\]\.git[/\\]rebase-merge[/\\]git-rebase-todo$/, '');
+			const repoPath = getRepoPathFromRebaseTodoFile(todoFilePath);
 
-			const content = fs.readFileSync(todoFilePath, 'utf8');
-			const ACTION_MAP: { [key: string]: string } = { p: 'pick', r: 'reword', e: 'edit', s: 'squash', f: 'fixup', d: 'drop' };
-			const VALID_LONG = new Set(['pick', 'reword', 'edit', 'squash', 'fixup', 'drop']);
-
-			const rawEntries: { action: string; hash: string; subject: string }[] = [];
-			for (const line of content.split(/\r?\n/)) {
-				const trimmed = line.trim();
-				if (!trimmed || trimmed.startsWith('#')) continue;
-				const parts = trimmed.split(/\s+/);
-				if (parts.length < 2) continue;
-				const action = ACTION_MAP[parts[0]] || parts[0];
-				if (!VALID_LONG.has(action)) continue;
-				rawEntries.push({ action, hash: parts[1], subject: parts.slice(2).join(' ') });
-			}
-			if (rawEntries.length === 0) {
+			const rawEntries = parseRebaseTodo(fs.readFileSync(todoFilePath, 'utf8'));
+			const hashes = rawEntries.map((e) => e.hash).filter((hash) => hash !== '');
+			if (hashes.length === 0) {
 				return 'No commits found in the interactive rebase todo file.';
 			}
 
 			// Determine base (onto) hash from .git/rebase-merge/onto
 			const ontoFile = path.join(repoPath, '.git', 'rebase-merge', 'onto');
-			const ontoHash = fs.existsSync(ontoFile) ? fs.readFileSync(ontoFile, 'utf8').trim() : rawEntries[0].hash;
+			const ontoHash = fs.existsSync(ontoFile) ? fs.readFileSync(ontoFile, 'utf8').trim() : hashes[0];
 
 			// Determine branch name from .git/rebase-merge/head-name
 			const headNameFile = path.join(repoPath, '.git', 'rebase-merge', 'head-name');
@@ -1355,12 +1343,13 @@ export class DataSource extends Disposable {
 				: '';
 
 			// Enrich entries with author/date from git log
-			const hashes = rawEntries.map((e) => e.hash);
 			const enriched = await this.getCommitDetailsByHashes(repoPath, hashes);
 
 			const entries: InteractiveRebaseTodoEntry[] = rawEntries.map((e) => {
 				const full = enriched[e.hash] || enriched[e.hash.substring(0, 7)];
 				return {
+					action: e.action,
+					option: e.option,
 					hash: full ? full.hash : e.hash,
 					subject: full ? full.subject : e.subject,
 					author: full ? full.author : '',
@@ -1378,18 +1367,68 @@ export class DataSource extends Disposable {
 
 	/**
 	 * Write modified entries back to a git-rebase-todo file (used in terminal-intercept mode).
+	 *
+	 * The rebase is run by the Git process that is waiting for the file, so Git Graph can't provide the message
+	 * of a reworded commit when Git asks for it. Instead, the commit is replaced by a copy that already has the
+	 * message. The original is explicitly dropped, so `rebase.missingCommitsCheck` doesn't report it as missing.
+	 * (`fixup -C` isn't used for this: if the commit is skipped, Git would give the message to the previous commit)
 	 * @param todoFilePath Absolute path to the git-rebase-todo file.
 	 * @param entries The ordered entries with their actions.
-	 * @returns null on success, or an error string.
+	 * @returns null on success, or an error string (in which case the file isn't modified).
 	 */
-	public writeRebaseTodoFile(todoFilePath: string, entries: ReadonlyArray<{ action: string; hash: string; subject: string }>): ErrorInfo {
+	public async writeRebaseTodoFile(todoFilePath: string, entries: ReadonlyArray<{ action: string; option?: string; hash: string; subject: string; message?: string }>): Promise<ErrorInfo> {
 		try {
-			const content = entries.map((e) => e.action + ' ' + e.hash + ' ' + e.subject).join('\n') + '\n';
-			fs.writeFileSync(todoFilePath, content, 'utf8');
+			const lines: string[] = [];
+			for (const entry of entries) {
+				const message = entry.action === 'reword' && entry.message ? entry.message.trim() : '';
+				if (message !== '') {
+					const reworded = await this.createRewordedCommit(todoFilePath, entry.hash, message);
+					lines.push('drop ' + entry.hash + ' ' + entry.subject, 'pick ' + reworded + ' ' + message);
+				} else {
+					lines.push([entry.action, entry.option, entry.hash, entry.subject].filter((part) => !!part).join(' '));
+				}
+			}
+			fs.writeFileSync(todoFilePath, lines.join('\n') + '\n', 'utf8');
 			return null;
 		} catch (e: unknown) {
-			return e instanceof Error ? e.message : 'Unable to write the interactive rebase todo file.';
+			return (typeof e === 'string' ? e : (<Error>e).message) || 'Unable to write the interactive rebase todo file.';
 		}
+	}
+
+	/**
+	 * Create a copy of a commit that has a different subject. Everything else is the same as the original
+	 * commit, including the body of its message. No references are changed.
+	 * @param todoFilePath Absolute path to the git-rebase-todo file of the rebase that the commit is for.
+	 * @param hash The hash of the original commit.
+	 * @param subject The new subject.
+	 * @returns The hash of the created commit.
+	 */
+	private async createRewordedCommit(todoFilePath: string, hash: string, subject: string): Promise<string> {
+		const repo = getRepoPathFromRebaseTodoFile(todoFilePath);
+		const original = await this.spawnGit(
+			['-c', 'log.showSignature=false', 'log', '-1', '--date=raw', '--format=%T%x01%P%x01%an%x01%ae%x01%ad%x01%b', hash, '--'],
+			repo,
+			(stdout) => stdout.split('\x01')
+		);
+		const [tree, parents, authorName, authorEmail, authorDate] = original;
+		const body = original.slice(5).join('\x01').trim();
+
+		const args = ['commit-tree', tree];
+		parents.split(' ').filter((parent) => parent !== '').forEach((parent) => args.push('-p', parent));
+
+		// Git fast-forwards to the commit when possible, so it must already be signed if the rebase signs commits
+		const signOptionFile = path.join(path.dirname(todoFilePath), 'gpg_sign_opt');
+		const signOption = fs.existsSync(signOptionFile) ? fs.readFileSync(signOptionFile, 'utf8').trim() : '';
+		if (signOption !== '') args.push(signOption);
+
+		args.push('-m', subject);
+		if (body !== '') args.push('-m', body);
+
+		return this._spawnGit(args, repo, (stdout) => stdout.toString().trim(), false, {
+			GIT_AUTHOR_NAME: authorName,
+			GIT_AUTHOR_EMAIL: authorEmail,
+			GIT_AUTHOR_DATE: '@' + authorDate
+		});
 	}
 
 	private async getCommitDetailsByHashes(repo: string, hashes: string[]): Promise<{ [hash: string]: InteractiveRebaseTodoEntry }> {
@@ -2839,8 +2878,54 @@ export function buildInteractiveRebaseEditorQueue(entries: ReadonlyArray<{ actio
 	return queue;
 }
 
+/** The abbreviated commands that can be used in a git-rebase-todo file. */
+const REBASE_TODO_ABBREVIATIONS: ReadonlyMap<string, string> = new Map([
+	['p', 'pick'], ['r', 'reword'], ['e', 'edit'], ['s', 'squash'], ['f', 'fixup'], ['d', 'drop'],
+	['x', 'exec'], ['b', 'break'], ['l', 'label'], ['t', 'reset'], ['m', 'merge'], ['u', 'update-ref']
+]);
+
+/** The commands in a git-rebase-todo file that are applied to a commit, and can be changed in the Interactive Rebase panel. */
+const REBASE_TODO_COMMIT_ACTIONS: ReadonlySet<string> = new Set(['pick', 'reword', 'edit', 'squash', 'fixup', 'drop']);
+
+/**
+ * Parse the contents of a git-rebase-todo file.
+ * @param content The contents of the file.
+ * @returns Every command in the file. Commands that aren't applied to a commit (e.g. exec) have an empty `hash`, and their arguments in `subject`.
+ */
+function parseRebaseTodo(content: string) {
+	const entries: { action: string; option?: string; hash: string; subject: string }[] = [];
+	content.split(/\r?\n/).forEach((line) => {
+		// Commands start with a letter. Comments don't, but they aren't always "#" (see core.commentChar).
+		const command = line.match(/^\s*([a-z][a-z-]*)(?:\s+([\s\S]*))?$/i);
+		if (command === null) return;
+		const action = REBASE_TODO_ABBREVIATIONS.get(command[1]) || command[1], args = command[2] || '';
+		// The option is the -C or -c of a fixup. Recent versions of Git precede the subject with "# ".
+		const commit = REBASE_TODO_COMMIT_ACTIONS.has(action) ? args.match(/^(?:(-[cC])\s*)?(\S+)\s*(?:# )?([\s\S]*)$/) : null;
+		entries.push(commit !== null
+			? { action: action, option: commit[1], hash: commit[2], subject: commit[3] }
+			: { action: action, hash: '', subject: args }
+		);
+	});
+	return entries;
+}
+
+/**
+ * Get the path of the repository that a git-rebase-todo file belongs to.
+ * @param todoFilePath Absolute path to the git-rebase-todo file.
+ * @returns The path of the repository.
+ */
+function getRepoPathFromRebaseTodoFile(todoFilePath: string) {
+	return todoFilePath.replace(/[/\\]\.git[/\\]rebase-merge[/\\]git-rebase-todo$/, '');
+}
+
 export interface InteractiveRebaseTodoEntry {
+	/** The action in the git-rebase-todo file (only when the entry was read from one). It isn't always one that is applied to a commit (e.g. exec). */
+	readonly action?: string;
+	/** The option of the action in the git-rebase-todo file (i.e. `-C` or `-c` for a fixup). */
+	readonly option?: string;
+	/** The hash of the commit, or an empty string if the action isn't applied to a commit. */
 	readonly hash: string;
+	/** The subject of the commit, or the arguments of the action if it isn't applied to a commit. */
 	readonly subject: string;
 	readonly author: string;
 	readonly relativeDate: string;

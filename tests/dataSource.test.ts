@@ -8,6 +8,7 @@ jest.mock('../src/logger');
 import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as iconv from 'iconv-lite';
+import * as os from 'os';
 import * as path from 'path';
 import { ConfigurationChangeEvent } from 'vscode';
 import { DataSource, GitConfigKey, buildInteractiveRebaseEditorQueue } from '../src/dataSource';
@@ -7219,6 +7220,186 @@ describe('DataSource', () => {
 				expect(spyOnLog).toHaveBeenCalledWith('External diff tool has exited (1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b)');
 				expect(spyOnLogError).toBeCalledWith('line1 line2 line3');
 				expect(vscode.window.showErrorMessage).toBeCalledWith('line1 line2 line3');
+			});
+		});
+	});
+
+	describe('git-rebase-todo files', () => {
+		const HASH_1 = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', HASH_2 = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c', HASH_3 = '3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d';
+		let repo: string, rebaseDir: string, todoFile: string;
+		beforeEach(() => {
+			repo = fs.mkdtempSync(path.join(os.tmpdir(), 'git-graph-test-'));
+			rebaseDir = path.join(repo, '.git', 'rebase-merge');
+			todoFile = path.join(rebaseDir, 'git-rebase-todo');
+			fs.mkdirSync(path.join(repo, '.git'));
+			fs.mkdirSync(rebaseDir);
+		});
+		afterEach(() => {
+			fs.readdirSync(rebaseDir).forEach((file) => fs.unlinkSync(path.join(rebaseDir, file)));
+			fs.rmdirSync(rebaseDir);
+			fs.rmdirSync(path.join(repo, '.git'));
+			fs.rmdirSync(repo);
+		});
+
+		describe('getInteractiveRebaseTodosFromFile', () => {
+			it('Should return every command in the file', async () => {
+				// Setup
+				fs.writeFileSync(path.join(rebaseDir, 'onto'), HASH_3 + '\n');
+				fs.writeFileSync(path.join(rebaseDir, 'head-name'), 'refs/heads/feature\n');
+				fs.writeFileSync(todoFile, [
+					'label onto', '', '# Branch topic', 'reset onto',
+					'pick 1a2b3c4 # Commit 1', 'fixup 2b3c4d5 # fixup! Commit 1', 'fixup -C 2b3c4d5 # amend! Commit 1', 'fixup -c 2b3c4d5 # Commit 2',
+					'exec echo "a   b" # c', 'break', 'update-ref refs/heads/other',
+					'merge -C 3c4d5e6 topic # Merge topic', '',
+					'# Rebase 3c4d5e6..2b3c4d5 onto 3c4d5e6 (11 commands)', '#', '# p, pick <commit> = use commit', ''
+				].join('\n'));
+				mockGitSuccessOnce(HASH_1 + '\x01Commit 1\x01Name 1\x012 days ago\n' + HASH_2 + '\x01Commit 2\x01Name 2\x011 day ago\n');
+				mockGitSuccessOnce(HASH_3 + '\x01Base\x01Name 3\x013 days ago\n');
+
+				// Run
+				const result = await dataSource.getInteractiveRebaseTodosFromFile(todoFile);
+
+				// Assert
+				const commit1 = { hash: HASH_1, subject: 'Commit 1', author: 'Name 1', relativeDate: '2 days ago' };
+				const commit2 = { hash: HASH_2, subject: 'Commit 2', author: 'Name 2', relativeDate: '1 day ago' };
+				const command = { option: undefined, hash: '', author: '', relativeDate: '' };
+				expect(result).toStrictEqual({
+					base: { hash: HASH_3, subject: 'Base', author: 'Name 3', relativeDate: '3 days ago' },
+					entries: [
+						{ ...command, action: 'label', subject: 'onto' },
+						{ ...command, action: 'reset', subject: 'onto' },
+						{ ...commit1, action: 'pick', option: undefined },
+						{ ...commit2, action: 'fixup', option: undefined },
+						{ ...commit2, action: 'fixup', option: '-C' },
+						{ ...commit2, action: 'fixup', option: '-c' },
+						{ ...command, action: 'exec', subject: 'echo "a   b" # c' },
+						{ ...command, action: 'break', subject: '' },
+						{ ...command, action: 'update-ref', subject: 'refs/heads/other' },
+						{ ...command, action: 'merge', subject: '-C 3c4d5e6 topic # Merge topic' }
+					],
+					headName: 'feature'
+				});
+				expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--no-walk', '--format=%H%x01%s%x01%an%x01%ar', '1a2b3c4', '2b3c4d5', '2b3c4d5', '2b3c4d5', '--'], expect.objectContaining({ cwd: repo }));
+			});
+
+			it('Should expand abbreviated commands, and ignore comments that start with a different character', async () => {
+				// Setup
+				fs.writeFileSync(todoFile, 'p 1a2b3c4 A\r\nr 1a2b3c4 B\r\ne 1a2b3c4 C\r\ns 1a2b3c4 D\r\nf 1a2b3c4 E\r\nd 1a2b3c4 F\r\nx make\r\nb\r\nl one\r\nt one\r\nm one\r\nu refs/heads/one\r\n\r\n; p, pick <commit> = use commit\r\n;\r\n');
+				mockGitSuccessOnce();
+				mockGitSuccessOnce();
+
+				// Run
+				const result = <any>await dataSource.getInteractiveRebaseTodosFromFile(todoFile);
+
+				// Assert
+				expect(result.entries.map((entry: any) => entry.action + ':' + entry.hash + ':' + entry.subject)).toStrictEqual([
+					'pick:1a2b3c4:A', 'reword:1a2b3c4:B', 'edit:1a2b3c4:C', 'squash:1a2b3c4:D', 'fixup:1a2b3c4:E', 'drop:1a2b3c4:F',
+					'exec::make', 'break::', 'label::one', 'reset::one', 'merge::one', 'update-ref::refs/heads/one'
+				]);
+			});
+
+			it('Should return the subjects in the file when the details of the commits can\'t be retrieved', async () => {
+				// Setup
+				fs.writeFileSync(todoFile, 'pick 1a2b3c4 # Commit  1\nsquash 2b3c4d5 #2 Commit\n');
+				mockGitThrowingErrorOnce();
+				mockGitSuccessOnce();
+
+				// Run
+				const result = <any>await dataSource.getInteractiveRebaseTodosFromFile(todoFile);
+
+				// Assert
+				expect(result.entries).toStrictEqual([
+					{ action: 'pick', option: undefined, hash: '1a2b3c4', subject: 'Commit  1', author: '', relativeDate: '' },
+					{ action: 'squash', option: undefined, hash: '2b3c4d5', subject: '#2 Commit', author: '', relativeDate: '' }
+				]);
+			});
+
+			it('Should return an error message when there are no commits in the file', async () => {
+				// Setup
+				fs.writeFileSync(todoFile, 'noop\nexec make\n\n# Comment\n');
+
+				// Run
+				const result = await dataSource.getInteractiveRebaseTodosFromFile(todoFile);
+
+				// Assert
+				expect(result).toBe('No commits found in the interactive rebase todo file.');
+			});
+		});
+
+		describe('writeRebaseTodoFile', () => {
+			const TREE = '4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e';
+
+			it('Should write every command', async () => {
+				// Run
+				const result = await dataSource.writeRebaseTodoFile(todoFile, [
+					{ action: 'pick', hash: HASH_1, subject: 'Commit 1' },
+					{ action: 'fixup', option: '-C', hash: HASH_2, subject: 'Commit 2' },
+					{ action: 'exec', hash: '', subject: 'echo "a   b"' },
+					{ action: 'break', hash: '', subject: '' },
+					{ action: 'reword', hash: HASH_3, subject: 'Commit 3' }
+				]);
+
+				// Assert
+				expect(result).toBe(null);
+				expect(fs.readFileSync(todoFile, 'utf8')).toBe('pick ' + HASH_1 + ' Commit 1\nfixup -C ' + HASH_2 + ' Commit 2\nexec echo "a   b"\nbreak\nreword ' + HASH_3 + ' Commit 3\n');
+				expect(spyOnSpawn).toHaveBeenCalledTimes(0);
+			});
+
+			it('Should replace a commit that has a new message with a copy of it', async () => {
+				// Setup
+				mockGitSuccessOnce([TREE, HASH_3, 'Name', 'name@mhutchie.com', '1587559258 +0200', 'Body 1\n\nBody 2\n\n'].join('\x01'));
+				mockGitSuccessOnce(HASH_2 + '\n');
+
+				// Run
+				const result = await dataSource.writeRebaseTodoFile(todoFile, [
+					{ action: 'reword', hash: HASH_1, subject: 'Commit 1', message: ' #1 New subject ' },
+					{ action: 'fixup', hash: HASH_3, subject: 'Commit 3' }
+				]);
+
+				// Assert
+				expect(result).toBe(null);
+				expect(fs.readFileSync(todoFile, 'utf8')).toBe('drop ' + HASH_1 + ' Commit 1\npick ' + HASH_2 + ' #1 New subject\nfixup ' + HASH_3 + ' Commit 3\n');
+				expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '-1', '--date=raw', '--format=%T%x01%P%x01%an%x01%ae%x01%ad%x01%b', HASH_1, '--'], expect.objectContaining({ cwd: repo }));
+				expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['commit-tree', TREE, '-p', HASH_3, '-m', '#1 New subject', '-m', 'Body 1\n\nBody 2'], expect.objectContaining({
+					cwd: repo,
+					env: expect.objectContaining({ GIT_AUTHOR_NAME: 'Name', GIT_AUTHOR_EMAIL: 'name@mhutchie.com', GIT_AUTHOR_DATE: '@1587559258 +0200' })
+				}));
+			});
+
+			it('Should sign the copy of a commit when the rebase signs commits (root commit without a body)', async () => {
+				// Setup
+				fs.writeFileSync(path.join(rebaseDir, 'gpg_sign_opt'), '-SKEY\n');
+				mockGitSuccessOnce([TREE, '', 'Name', 'name@mhutchie.com', '1587559258 +0200', '\n'].join('\x01'));
+				mockGitSuccessOnce(HASH_2 + '\n');
+
+				// Run
+				const result = await dataSource.writeRebaseTodoFile(todoFile, [{ action: 'reword', hash: HASH_1, subject: 'Commit 1', message: 'New subject' }]);
+
+				// Assert
+				expect(result).toBe(null);
+				expect(spyOnSpawn).toBeCalledWith('/path/to/git', ['commit-tree', TREE, '-SKEY', '-m', 'New subject'], expect.objectContaining({ cwd: repo }));
+			});
+
+			it('Should return an error message, and not modify the file, when a copy of a commit can\'t be created', async () => {
+				// Setup
+				fs.writeFileSync(todoFile, 'pick 1a2b3c4 Commit 1\n');
+				mockGitSuccessOnce([TREE, HASH_3, 'Name', 'name@mhutchie.com', '1587559258 +0200', '\n'].join('\x01'));
+				mockGitThrowingErrorOnce('error: gpg failed to sign the data');
+
+				// Run
+				const result = await dataSource.writeRebaseTodoFile(todoFile, [{ action: 'reword', hash: HASH_1, subject: 'Commit 1', message: 'New subject' }]);
+
+				// Assert
+				expect(result).toBe('error: gpg failed to sign the data');
+				expect(fs.readFileSync(todoFile, 'utf8')).toBe('pick 1a2b3c4 Commit 1\n');
+			});
+
+			it('Should return an error message when the file can\'t be written', async () => {
+				// Run
+				const result = await dataSource.writeRebaseTodoFile(path.join(rebaseDir, 'missing', 'git-rebase-todo'), [{ action: 'pick', hash: HASH_1, subject: 'Commit 1' }]);
+
+				// Assert
+				expect(result).toContain('ENOENT');
 			});
 		});
 	});

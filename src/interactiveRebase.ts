@@ -2,10 +2,10 @@ import * as vscode from 'vscode';
 import { DataSource, InteractiveRebaseData, InteractiveRebaseTodoEntry } from './dataSource';
 import { getNonce } from './utils';
 
-export type InteractiveRebaseAction = 'pick' | 'reword' | 'edit' | 'squash' | 'fixup' | 'drop';
-
 export interface InteractiveRebaseEntryState {
-	action: InteractiveRebaseAction;
+	/** pick, reword, edit, squash, fixup or drop. Or when opened from a git-rebase-todo file, any other command in it (with an empty hash). */
+	action: string;
+	option?: string;
 	hash: string;
 	subject: string;
 	message?: string;
@@ -125,7 +125,7 @@ export class InteractiveRebasePanel {
 		if (this.todoFilePath) {
 			// File-intercept mode: write back to the todo file, then close the
 			// text document so `code --wait` exits and git reads the modified file.
-			const error = this.dataSource.writeRebaseTodoFile(this.todoFilePath, entries);
+			const error = await this.dataSource.writeRebaseTodoFile(this.todoFilePath, entries);
 			if (error) {
 				this.panel.webview.postMessage({ command: 'error', message: error });
 				return;
@@ -159,7 +159,9 @@ export class InteractiveRebasePanel {
 
 		const initialEntries = entries.map((e, i) => ({
 			// 'squash' preset: keep the oldest commit as 'pick' and squash every newer commit into it.
-			action: preset === 'squash' && i > 0 ? 'squash' : 'pick',
+			// Entries from a git-rebase-todo file already have an action.
+			action: preset === 'squash' && i > 0 ? 'squash' : e.action || 'pick',
+			option: e.option,
 			hash: e.hash,
 			subject: e.subject,
 			relativeDate: e.relativeDate
@@ -174,7 +176,7 @@ export class InteractiveRebasePanel {
 			return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		}
 
-		const count = entries.length;
+		const count = entries.filter((e) => e.hash !== '').length;
 		const isMac = process.platform === 'darwin';
 		const altKey = isMac ? '\u2325' : 'Alt'; // ⌥ on Mac, Alt elsewhere
 		const ctrlKey = isMac ? '\u2318' : 'Ctrl'; // ⌘ on Mac, Ctrl elsewhere
@@ -371,7 +373,7 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 .entry[data-action="fixup"]  { --accent: var(--vscode-charts-green, #4ec9b0); }
 .entry[data-action="drop"]   { --accent: var(--vscode-charts-red, #f14c4c); }
 
-/* ── Squash/fixup grouping (melded into the commit above) ── */
+/* ── Squash/fixup grouping (melded into the next older commit: above in "Oldest first", below in "Newest first") ── */
 .entry[data-action="squash"] .entry-card,
 .entry[data-action="fixup"] .entry-card { margin-left: 18px; }
 .group-indicator {
@@ -385,6 +387,7 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 }
 .entry[data-action="squash"] .group-indicator,
 .entry[data-action="fixup"] .group-indicator { display: block; }
+#entry-list.newest-first .group-indicator { transform: scaleY(-1); }
 
 /* ── Timeline ── */
 .row-timeline {
@@ -456,7 +459,9 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 	border-radius: 50%;
 	background: var(--accent);
 }
-.action-dd-label { flex: 1; }
+.action-dd-label { flex: 1; white-space: nowrap; }
+.action-command { padding-left: 8px; font-size: 12px; white-space: nowrap; }
+.entry.command .row-subject { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: pre; }
 .action-dd-caret {
 	width: 5px; height: 5px;
 	margin-top: -3px;
@@ -565,8 +570,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		<span class="sc" title="Keep this commit as is."><u>p</u>ick</span>
 		<span class="sc" title="Keep this commit, but edit its message inline."><u>r</u>eword</span>
 		<span class="sc" title="Stop during the rebase to amend this commit."><u>e</u>dit</span>
-		<span class="sc" title="Meld into the commit above, combining both messages."><u>s</u>quash</span>
-		<span class="sc" title="Meld into the commit above, discarding this message."><u>f</u>ixup</span>
+		<span class="sc" data-meld="squash" title="Meld into the commit above, combining both messages."><u>s</u>quash</span>
+		<span class="sc" data-meld="fixup" title="Meld into the commit above, discarding this message."><u>f</u>ixup</span>
 		<span class="sc" title="Remove this commit entirely."><u>d</u>rop</span>
 		<span class="sc">${altKey}+&#x2191;&#x2193;&nbsp;move</span>
 		<span class="sc">&#x2191;&#x2193;&nbsp;select</span>
@@ -581,7 +586,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 (function() {
 	const vscode = acquireVsCodeApi();
 
-	let entries = ${entriesJson};
+	let entries = ${entriesJson}; // In the order they are displayed (see getEntriesOldestFirst)
+	let sortNewest = false;
 	let draggingIndex = -1;
 	let selectedIndex = -1;
 
@@ -589,19 +595,42 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		pick: 'Keep this commit as is.',
 		reword: 'Keep this commit, but edit its message (editable inline below).',
 		edit: 'Stop during the rebase to amend this commit.',
-		squash: 'Meld into the commit above, combining both messages.',
-		fixup: 'Meld into the commit above, discarding this message.',
 		drop: 'Remove this commit entirely.'
 	};
 
-	// Number of commits that will remain after the rebase: squash/fixup meld into the
-	// commit above and drop removes the commit, so only pick/reword/edit produce a commit.
+	// A git-rebase-todo file can have commands that aren't applied to a commit (e.g. exec). They can only be moved.
+	function isCommit(entry) {
+		return entry.hash !== '';
+	}
+
+	function areAllCommitsDropped() {
+		return entries.every(function(e) { return !isCommit(e) || e.action === 'drop'; });
+	}
+	const initiallyAllDropped = areAllCommitsDropped();
+
+	// Squash/fixup meld into the next older commit, so which side it is displayed on depends on the sort order.
+	function updateMeldDescriptions() {
+		const target = 'the commit ' + (sortNewest ? 'below' : 'above');
+		ACTION_DESC.squash = 'Meld into ' + target + ', combining both messages.';
+		ACTION_DESC.fixup = 'Meld into ' + target + ', discarding this message.';
+		ACTION_DESC['fixup -C'] = 'Meld into ' + target + ', replacing its message with this message.';
+		ACTION_DESC['fixup -c'] = 'Meld into ' + target + ', replacing its message with this message (Git will open it to be edited).';
+		document.querySelectorAll('.sc[data-meld]').forEach(function(el) { el.title = ACTION_DESC[el.dataset.meld]; });
+	}
+
+	// Git applies the todo list from top to bottom, so it must always be sent from the oldest to the newest commit.
+	function getEntriesOldestFirst() {
+		return sortNewest ? entries.slice().reverse() : entries;
+	}
+
+	// Number of commits that will remain after the rebase: squash/fixup meld into an
+	// older commit and drop removes the commit, so only pick/reword/edit produce a commit.
 	function computeResult() {
 		return entries.filter(function(e) { return e.action === 'pick' || e.action === 'reword' || e.action === 'edit'; }).length;
 	}
 
 	function updateResult() {
-		const total = entries.length;
+		const total = entries.filter(isCommit).length;
 		const final = computeResult();
 		const meta = document.getElementById('result-meta');
 		if (!meta) return;
@@ -618,13 +647,18 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		const list = document.getElementById('entry-list');
 		list.querySelectorAll('.entry').forEach(function(el) { el.remove(); });
 		entries.forEach(function(entry, i) { list.appendChild(makeRow(entry, i)); });
+		// The base is older than every entry, so it is the last row when the newest commit is first
+		const baseRow = list.querySelector('.base-row');
+		list.classList.toggle('newest-first', sortNewest);
+		baseRow.classList.toggle('reversed', sortNewest);
+		list.insertBefore(baseRow, sortNewest ? null : list.firstChild);
 		if (keepSel && selectedIndex >= 0 && selectedIndex < entries.length) setSelected(selectedIndex);
 		updateResult();
 	}
 
 	function makeRow(entry, index) {
 		const row = document.createElement('div');
-		row.className = 'entry';
+		row.className = isCommit(entry) ? 'entry' : 'entry command';
 		row.dataset.index = String(index);
 		row.dataset.action = entry.action;
 		row.draggable = true;
@@ -648,7 +682,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		ddBtn.className = 'action-dd-btn';
 		const ddLabel = document.createElement('span');
 		ddLabel.className = 'action-dd-label';
-		ddLabel.textContent = entry.action;
+		ddLabel.textContent = entry.option ? entry.action + ' ' + entry.option : entry.action;
+		ddBtn.title = ACTION_DESC[ddLabel.textContent] || '';
 		const ddCaret = document.createElement('span');
 		ddCaret.className = 'action-dd-caret';
 		ddBtn.appendChild(ddLabel);
@@ -671,7 +706,14 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		dd.appendChild(ddBtn);
 		dd.appendChild(ddList);
 		actionCell.appendChild(handle);
-		actionCell.appendChild(dd);
+		if (isCommit(entry)) {
+			actionCell.appendChild(dd);
+		} else {
+			const command = document.createElement('span');
+			command.className = 'action-command';
+			command.textContent = entry.action;
+			actionCell.appendChild(command);
+		}
 
 		const subject = document.createElement('div');
 		subject.className = 'row-subject';
@@ -702,8 +744,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 		const groupInd = document.createElement('span');
 		groupInd.className = 'group-indicator';
-		groupInd.textContent = '\\u2937'; // ⤷ meld-into-above marker
-		groupInd.title = 'Melds into the commit above';
+		groupInd.textContent = '\\u2937'; // ⤷ meld-into-above marker (flipped by the styles when the newest commit is first)
+		groupInd.title = 'Melds into the commit ' + (sortNewest ? 'below' : 'above');
 
 		const date = document.createElement('div');
 		date.className = 'row-date';
@@ -785,7 +827,9 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 	}
 
 	function setAction(i, action) {
+		if (!isCommit(entries[i])) return;
 		entries[i].action = action;
+		delete entries[i].option;
 		const rows = document.querySelectorAll('.entry');
 		if (!rows[i]) return;
 		// Rebuild the row so the inline message editor / edited indicator / grouping reflect the new action.
@@ -845,15 +889,15 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 	document.getElementById('startBtn').addEventListener('click', function() {
 		document.getElementById('error-banner').style.display = 'none';
-		if (entries.filter(function(e) { return e.action !== 'drop'; }).length === 0) {
+		if (areAllCommitsDropped() && !initiallyAllDropped) {
 			showError('Cannot start rebase: all commits are marked as drop.');
 			return;
 		}
 		setLoading(true);
 		vscode.postMessage({
 			command: 'startRebase',
-			entries: entries.map(function(e) {
-				const o = { action: e.action, hash: e.hash, subject: e.subject };
+			entries: getEntriesOldestFirst().map(function(e) {
+				const o = { action: e.action, option: e.option, hash: e.hash, subject: e.subject };
 				if (e.action === 'reword' && typeof e.message === 'string' && e.message.trim() !== '') o.message = e.message;
 				return o;
 			})
@@ -869,10 +913,10 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		if (msg.command === 'error') { setLoading(false); showError(msg.message); }
 	});
 
+	updateMeldDescriptions();
 	render(false);
 	if (entries.length > 0) setSelected(0);
 
-	var sortNewest = false;
 	document.getElementById('sort-btn').addEventListener('click', function() {
 		sortNewest = !sortNewest;
 		entries.reverse();
@@ -880,16 +924,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		document.getElementById('sort-btn').innerHTML = sortNewest
 			? '\u2191\u2193&nbsp;Newest first'
 			: '\u2191\u2193&nbsp;Oldest first';
+		updateMeldDescriptions();
 		render(true);
-		var list = document.getElementById('entry-list');
-		var baseRow = list.querySelector('.base-row');
-		if (sortNewest) {
-			baseRow.classList.add('reversed');
-			list.appendChild(baseRow);
-		} else {
-			baseRow.classList.remove('reversed');
-			list.insertBefore(baseRow, list.firstChild);
-		}
 	});
 })();
 </script>
