@@ -74,6 +74,13 @@ View a Git Graph of your repository, and easily perform Git actions from the gra
             * `SHIFT + F10` or the `Menu` key: Opens the context menu.
         * `Enter`: If a dialog is open, pressing enter submits the dialog, taking the primary (highlighted) action.
         * `Escape`: Closes the active dialog, context menu, dropdown, widget or the Commit Details View.
+    * Keyboard Shortcuts (available in the Interactive Rebase panel):
+        * `Up` / `Down` / `Home` / `End`: Moves to another commit.
+        * `ALT + Up` / `ALT + Down`: Moves the commit up or down the list.
+        * `P` / `R` / `E` / `S` / `F` / `D`: Sets the action of the commit to pick, reword, edit, squash, fixup or drop.
+        * `Enter`: Edits the message of a commit that is being reworded. On any other commit, it opens the list of actions (`Space` opens it on every commit).
+        * When editing a message: `Enter` keeps the message, `Escape` undoes the changes made to it, and `Tab` / `SHIFT + Tab` moves to the next or previous message.
+        * `CTRL/CMD + Enter`: Starts the rebase.
     * Resize the width of each column, and show/hide the Date, Author & Commit columns.
     * Common Emoji Shortcodes are automatically replaced with the corresponding emoji in commit messages (including all [gitmoji](https://gitmoji.carloscuesta.me/)). Custom Emoji Shortcode mappings can be defined in `git-graph.customEmojiShortcodeMappings`.
 * A broad range of configurable settings (e.g. graph style, branch colours, and more...). See the 'Extension Settings' section below for more information.

@@ -208,14 +208,32 @@ body {
 	--gg-field: var(--vscode-input-background, rgba(128,128,128,0.1));
 	--gg-field-foreground: var(--vscode-input-foreground, var(--vscode-editor-foreground));
 	--gg-field-border: var(--vscode-input-border, rgba(128,128,128,0.5));
+	--gg-button: var(--vscode-button-background, transparent);
+	--gg-button-foreground: var(--vscode-button-foreground, var(--vscode-editor-foreground));
+	--gg-button-hover: var(--vscode-button-hoverBackground, rgba(128,128,128,0.2));
 	--gg-button-border: var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
 	--gg-radius-s: 3px;
 	--gg-radius-m: 5px;
 	--gg-shadow: 0 4px 16px var(--vscode-widget-shadow, transparent);
 	--gg-surface-tint: rgba(0,0,0,0.22);
+	--gg-loading-animation: spin 0.7s linear infinite;
 }
 body.vscode-light { --gg-surface-tint: rgba(0,0,0,0.03); }
-body.vscode-high-contrast { --gg-surface-tint: transparent; }
+body.vscode-high-contrast {
+	--gg-surface-tint: transparent;
+	--gg-active-outline: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+/* The background of the buttons is black in the dark theme, so the primary button is filled with the colour of its border */
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+	--gg-button: var(--vscode-contrastBorder, var(--vscode-editor-foreground));
+	--gg-button-foreground: var(--vscode-editor-background);
+	--gg-button-hover: var(--vscode-editor-foreground);
+}
+/* Reduced motion is set by the operating system, or by the "workbench.reduceMotion" setting */
+@media (prefers-reduced-motion: reduce) {
+	body { --gg-loading-animation: pulse 2s linear infinite; }
+}
+body.vscode-reduce-motion { --gg-loading-animation: pulse 2s linear infinite; }
 
 body {
 	font-family: var(--vscode-font-family);
@@ -244,7 +262,7 @@ body {
 	white-space: nowrap;
 	overflow: hidden;
 }
-#topbar-title { font-weight: 600; }
+#topbar-title { font-size: 13px; font-weight: 600; }
 #topbar-meta {
 	flex: 1;
 	color: var(--gg-muted);
@@ -291,15 +309,13 @@ code.ref { font-family: var(--vscode-editor-font-family, monospace); color: var(
 }
 .roundedBtn:hover { background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.3)); }
 .roundedBtn:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
-.roundedBtn:focus { outline: none; }
-.roundedBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 #sort-btn { height: 24px; padding: 0 10px; font-size: 12px; flex-shrink: 0; }
 #startBtn {
 	border-color: var(--gg-button-border);
-	background: var(--vscode-button-background, transparent);
-	color: var(--vscode-button-foreground, var(--vscode-editor-foreground));
+	background: var(--gg-button);
+	color: var(--gg-button-foreground);
 }
-#startBtn:hover { background: var(--vscode-button-hoverBackground, rgba(128,128,128,0.2)); }
+#startBtn:hover { background: var(--gg-button-hover); }
 #footer-btns { display: flex; gap: 8px; flex-shrink: 0; }
 .kbd-hint { font-size: 11px; opacity: 0.8; }
 .spinner {
@@ -308,9 +324,10 @@ code.ref { font-family: var(--vscode-editor-font-family, monospace); color: var(
 	border: 1.5px solid currentColor;
 	border-top-color: transparent;
 	border-radius: 50%;
-	animation: spin 0.7s linear infinite;
+	animation: var(--gg-loading-animation);
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .roundedBtn.loading .spinner { display: inline-block; }
 
 /* ── Error banner ── */
@@ -360,7 +377,6 @@ code.ref { font-family: var(--vscode-editor-font-family, monospace); color: var(
 /* ── Row states ── */
 .entry:hover .entry-card { background: var(--gg-hover); }
 .entry.selected .entry-card { background: var(--gg-selected); }
-body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(--vscode-contrastActiveBorder, transparent); outline-offset: -1px; }
 .entry.dragging .entry-card { opacity: 0.3; }
 .entry.drag-over .entry-card { box-shadow: inset 0 2px 0 0 var(--vscode-focusBorder); }
 .entry[data-action="drop"] .row-subject { color: var(--gg-muted); text-decoration: line-through; }
@@ -443,11 +459,14 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 	align-items: center;
 	height: 22px;
 	padding: 0 8px 0 7px;
+	width: 100%;
 	background: var(--gg-field);
 	border: 1px solid var(--gg-field-border);
 	border-radius: var(--gg-radius-s);
 	color: var(--gg-field-foreground);
+	font-family: inherit;
 	font-size: 12px;
+	text-align: left;
 	cursor: pointer;
 }
 .action-dd-btn:hover, .action-dd.open .action-dd-btn { border-color: var(--vscode-focusBorder); }
@@ -473,6 +492,8 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 	display: none;
 	position: fixed;
 	min-width: 112px;
+	max-height: calc(100vh - 4px);
+	overflow-y: auto;
 	padding: 4px;
 	background: var(--vscode-menu-background, var(--vscode-editor-background));
 	color: var(--vscode-menu-foreground, var(--vscode-editor-foreground));
@@ -493,8 +514,9 @@ body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(-
 	cursor: pointer;
 }
 .action-dd-list li.active { background: var(--gg-fill); }
-.action-dd-list li:hover { background: var(--vscode-menu-selectionBackground, var(--gg-hover)); color: var(--vscode-menu-selectionForeground, inherit); }
-body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vscode-menu-selectionBorder, transparent); outline-offset: -1px; }
+/* The action that is highlighted has the focus (the mouse moves it too) */
+.action-dd-list li:focus { background: var(--vscode-menu-selectionBackground, var(--gg-hover)); color: var(--vscode-menu-selectionForeground, inherit); outline: none; }
+body.vscode-high-contrast .action-dd-list li:focus { outline: 1px solid var(--vscode-menu-selectionBorder, var(--gg-active-outline)); outline-offset: -1px; }
 .action-dd-list li { --accent: var(--gg-muted); }
 .action-dd-list li[data-action="reword"] { --accent: var(--vscode-charts-blue, #3794ff); }
 .action-dd-list li[data-action="edit"]   { --accent: var(--vscode-charts-orange, #d18616); }
@@ -542,25 +564,52 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 	margin-left: 6px;
 	vertical-align: middle;
 }
+
+/* ── High contrast: the states that are only shown by a background in other themes have an outline ── */
+body.vscode-high-contrast .roundedBtn:hover, body.vscode-high-contrast .entry:hover .entry-card { outline: 1px dashed var(--gg-active-outline); outline-offset: -1px; }
+body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(--gg-active-outline); outline-offset: -1px; }
+body.vscode-high-contrast .drag-handle, body.vscode-high-contrast .kbd-hint { opacity: 1; }
+
+/* ── Keyboard focus: only shown when the keyboard is used, and not after a click ── */
+.entry:focus { outline: none; }
+.roundedBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.entry:focus-visible .entry-card, .action-dd-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+body.vscode-high-contrast .entry:focus-visible .entry-card, body.vscode-high-contrast .action-dd-btn:focus-visible, body.vscode-high-contrast .msg-input:focus { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+body.vscode-high-contrast .roundedBtn:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+
+/* ── Narrow panel: the subject has the space of the hash, and then of the date ── */
+@media (max-width: 600px) {
+	.row-hash { display: none; }
+	.entry-card { grid-template-columns: 118px minmax(0,1fr) auto; }
+	.base-card { grid-template-columns: minmax(0,1fr) auto; }
+	#footer { flex-direction: column; align-items: stretch; gap: 8px; }
+	#footer-btns { justify-content: flex-end; }
+}
+@media (max-width: 480px) {
+	.row-date { display: none; }
+	.entry-card { grid-template-columns: 118px minmax(0,1fr); }
+	.base-card { grid-template-columns: minmax(0,1fr); }
+	#topbar-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 </style>
 </head>
 <body>
 
 <div id="topbar">
-	<span id="topbar-title">Interactive Rebase</span>
+	<h1 id="topbar-title">Interactive Rebase</h1>
 	<span id="topbar-meta"><code class="ref">${branchLabel}</code>&nbsp;onto&nbsp;<code class="ref">${baseHash}</code>&nbsp;&middot;&nbsp;<span id="result-meta">${count}&nbsp;${count === 1 ? 'commit' : 'commits'}</span></span>
-	<button class="roundedBtn" id="sort-btn" title="Toggle commit order">&#x2191;&#x2193;&nbsp;Oldest first</button>
+	<button type="button" class="roundedBtn" id="sort-btn" title="Toggle commit order"><span aria-hidden="true">&#x2191;&#x2193;</span><span id="sort-label">Oldest first</span></button>
 </div>
 
-<div id="error-banner"></div>
+<div id="error-banner" role="alert"></div>
 
-<div id="entry-list">
-	<div class="base-row">
-		<div class="row-timeline"><div class="row-dot"></div></div>
-		<div class="base-card">
-			<div class="row-subject" title="${baseSubject}">${baseSubject}</div>
-			<div class="row-date">${baseDate}</div>
-			<div class="row-hash">${baseHash}</div>
+<div id="entry-list" role="grid" aria-label="Commits to rebase" aria-describedby="footer-hints">
+	<div class="base-row" role="row">
+		<div class="row-timeline" aria-hidden="true"><div class="row-dot"></div></div>
+		<div class="base-card" role="presentation">
+			<div class="row-subject" role="gridcell" title="${baseSubject}">${baseSubject}</div>
+			<div class="row-date" role="gridcell">${baseDate}</div>
+			<div class="row-hash" role="gridcell">${baseHash}</div>
 		</div>
 	</div>
 </div>
@@ -568,7 +617,7 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 <div id="footer">
 	<div id="footer-hints">
 		<span class="sc" title="Keep this commit as is."><u>p</u>ick</span>
-		<span class="sc" title="Keep this commit, but edit its message inline."><u>r</u>eword</span>
+		<span class="sc" title="Keep this commit, but edit its message inline (press Enter to edit it)."><u>r</u>eword</span>
 		<span class="sc" title="Stop during the rebase to amend this commit."><u>e</u>dit</span>
 		<span class="sc" data-meld="squash" title="Meld into the commit above, combining both messages."><u>s</u>quash</span>
 		<span class="sc" data-meld="fixup" title="Meld into the commit above, discarding this message."><u>f</u>ixup</span>
@@ -577,8 +626,8 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		<span class="sc">&#x2191;&#x2193;&nbsp;select</span>
 	</div>
 	<div id="footer-btns">
-		<button class="roundedBtn" id="abortBtn">Abort</button>
-		<button class="roundedBtn" id="startBtn"><span class="spinner"></span><span class="btn-label">Start Rebase</span><span class="kbd-hint">&nbsp;${ctrlKey}+Enter</span></button>
+		<button type="button" class="roundedBtn" id="abortBtn">Abort</button>
+		<button type="button" class="roundedBtn" id="startBtn" aria-keyshortcuts="${isMac ? 'Meta' : 'Control'}+Enter"><span class="spinner"></span><span class="btn-label">Start Rebase</span><span class="kbd-hint" aria-hidden="true">&nbsp;${ctrlKey}+Enter</span></button>
 	</div>
 </div>
 
@@ -593,7 +642,7 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 	const ACTION_DESC = {
 		pick: 'Keep this commit as is.',
-		reword: 'Keep this commit, but edit its message (editable inline below).',
+		reword: 'Keep this commit, but edit its message (editable inline).',
 		edit: 'Stop during the rebase to amend this commit.',
 		drop: 'Remove this commit entirely.'
 	};
@@ -643,6 +692,85 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		}
 	}
 
+	const ACTIONS = ['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'];
+	const ACTION_KEYS = { p: 'pick', r: 'reword', e: 'edit', s: 'squash', f: 'fixup', d: 'drop' };
+
+	// The action for a key that was pressed, or undefined. Ctrl+P, Alt+F, etc. are shortcuts of Visual Studio Code.
+	function getActionForKey(e) {
+		return e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? undefined : ACTION_KEYS[e.key.toLowerCase()];
+	}
+
+	function getActionLabel(entry) {
+		return entry.option ? entry.action + ' ' + entry.option : entry.action;
+	}
+
+	// What a screen reader announces when the row gets the focus
+	function labelRow(row, entry, index) {
+		const subject = entry.action === 'reword' && entry.message ? entry.message : entry.subject;
+		row.setAttribute('aria-label', [(index + 1) + ' of ' + entries.length, getActionLabel(entry), subject, entry.relativeDate, entry.hash.substring(0, 7)].filter(Boolean).join(', '));
+	}
+
+	// Only the selected row (with its action and message) can be reached with Tab, the others are reached from it with the arrow keys.
+	function markRow(row, selected) {
+		row.classList.toggle('selected', selected);
+		row.setAttribute('aria-selected', String(selected));
+		row.tabIndex = selected ? 0 : -1;
+		row.querySelectorAll('.action-dd-btn, .msg-input').forEach(function(el) { el.tabIndex = row.tabIndex; });
+	}
+
+	// Focus the selected row, or the element in it that matches the selector
+	function focusSelected(selector) {
+		const row = document.querySelectorAll('.entry')[selectedIndex];
+		if (row) ((selector && row.querySelector(selector)) || row).focus({ preventScroll: true });
+	}
+
+	function openMenu(dd) {
+		closeMenu(false);
+		const ddBtn = dd.querySelector('.action-dd-btn'), ddList = dd.querySelector('.action-dd-list');
+		const rect = ddBtn.getBoundingClientRect();
+		dd.classList.add('open');
+		ddBtn.setAttribute('aria-expanded', 'true');
+		// Open above the button when there isn't enough space below it
+		const fitsBelow = rect.bottom + 2 + ddList.offsetHeight <= window.innerHeight;
+		ddList.style.top = Math.max(fitsBelow ? rect.bottom + 2 : rect.top - 2 - ddList.offsetHeight, 2) + 'px';
+		ddList.style.left = rect.left + 'px';
+		(ddList.querySelector('.active') || ddList.firstChild).focus({ preventScroll: true });
+	}
+
+	function closeMenu(returnFocus) {
+		const dd = document.querySelector('.action-dd.open');
+		if (!dd) return;
+		dd.classList.remove('open');
+		dd.querySelector('.action-dd-btn').setAttribute('aria-expanded', 'false');
+		if (returnFocus) focusSelected('.action-dd-btn');
+	}
+
+	function handleMenuKey(e, dd) {
+		const items = Array.from(dd.querySelectorAll('li')), index = items.indexOf(document.activeElement);
+		const action = e.key === 'Enter' || e.key === ' ' ? (index > -1 && !e.repeat ? items[index].dataset.action : undefined) : getActionForKey(e);
+		if (e.key === 'Tab') {
+			closeMenu(true); // The default behaviour continues from the button
+			return;
+		}
+		if (action) {
+			setAction(selectedIndex, action);
+			focusSelected('.action-dd-btn');
+		} else if (e.key === 'ArrowDown') {
+			items[index < items.length - 1 ? index + 1 : 0].focus();
+		} else if (e.key === 'ArrowUp') {
+			items[index > 0 ? index - 1 : items.length - 1].focus();
+		} else if (e.key === 'Home') {
+			items[0].focus();
+		} else if (e.key === 'End') {
+			items[items.length - 1].focus();
+		} else if (e.key === 'Escape') {
+			closeMenu(true);
+		} else if (e.key !== 'Enter' && e.key !== ' ') {
+			return;
+		}
+		e.preventDefault();
+	}
+
 	function render(keepSel) {
 		const list = document.getElementById('entry-list');
 		list.querySelectorAll('.entry').forEach(function(el) { el.remove(); });
@@ -662,44 +790,58 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		row.dataset.index = String(index);
 		row.dataset.action = entry.action;
 		row.draggable = true;
+		row.setAttribute('role', 'row');
+		labelRow(row, entry, index);
 
 		const timeline = document.createElement('div');
 		timeline.className = 'row-timeline';
+		timeline.setAttribute('aria-hidden', 'true');
 		const dot = document.createElement('div');
 		dot.className = 'row-dot';
 		timeline.appendChild(dot);
 
 		const actionCell = document.createElement('div');
 		actionCell.className = 'row-action';
+		actionCell.setAttribute('role', 'gridcell');
 		const handle = document.createElement('span');
 		handle.className = 'drag-handle';
 		handle.textContent = '\\u2807';
 		handle.title = 'Drag to reorder';
+		handle.setAttribute('aria-hidden', 'true');
 
 		const dd = document.createElement('div');
 		dd.className = 'action-dd';
-		const ddBtn = document.createElement('div');
+		const ddBtn = document.createElement('button');
+		ddBtn.type = 'button';
 		ddBtn.className = 'action-dd-btn';
 		const ddLabel = document.createElement('span');
 		ddLabel.className = 'action-dd-label';
-		ddLabel.textContent = entry.option ? entry.action + ' ' + entry.option : entry.action;
+		ddLabel.textContent = getActionLabel(entry);
 		ddBtn.title = ACTION_DESC[ddLabel.textContent] || '';
+		ddBtn.setAttribute('aria-label', 'Action: ' + ddLabel.textContent);
+		ddBtn.setAttribute('aria-haspopup', 'menu');
+		ddBtn.setAttribute('aria-expanded', 'false');
 		const ddCaret = document.createElement('span');
 		ddCaret.className = 'action-dd-caret';
 		ddBtn.appendChild(ddLabel);
 		ddBtn.appendChild(ddCaret);
 		const ddList = document.createElement('ul');
 		ddList.className = 'action-dd-list';
-		['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'].forEach(function(a) {
+		ddList.setAttribute('role', 'menu');
+		ddList.setAttribute('aria-label', 'Action');
+		ACTIONS.forEach(function(a) {
 			const li = document.createElement('li');
 			li.textContent = a;
 			li.dataset.action = a;
 			li.title = ACTION_DESC[a] || '';
+			li.tabIndex = -1;
+			li.setAttribute('role', 'menuitemradio');
+			li.setAttribute('aria-checked', String(a === entry.action));
 			if (a === entry.action) li.classList.add('active');
-			li.addEventListener('mousedown', function(e) {
-				e.stopPropagation();
+			li.addEventListener('mousemove', function() { li.focus({ preventScroll: true }); });
+			li.addEventListener('click', function() {
 				setAction(index, a);
-				dd.classList.remove('open');
+				focusSelected('.action-dd-btn');
 			});
 			ddList.appendChild(li);
 		});
@@ -717,6 +859,7 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 		const subject = document.createElement('div');
 		subject.className = 'row-subject';
+		subject.setAttribute('role', 'gridcell');
 		if (entry.action === 'reword') {
 			subject.classList.add('editable');
 			const input = document.createElement('input');
@@ -725,10 +868,33 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 			input.value = (typeof entry.message === 'string' ? entry.message : entry.subject);
 			input.placeholder = entry.subject;
 			input.title = 'Edit the commit message';
+			input.setAttribute('aria-label', 'Commit message');
+			let initialMessage = entry.message;
+			input.addEventListener('focus', function() { initialMessage = entry.message; });
 			input.addEventListener('mousedown', function(e) { e.stopPropagation(); });
-			input.addEventListener('input', function() { entries[index].message = input.value; });
+			input.addEventListener('input', function() {
+				entry.message = input.value;
+				labelRow(row, entry, index);
+			});
 			input.addEventListener('keydown', function(e) {
-				if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); input.blur(); }
+				if (e.isComposing) return;
+				if (e.key === 'Tab') {
+					// Tab moves between the messages, and continues from the first or last one as usual
+					const inputs = Array.from(document.querySelectorAll('.msg-input')), next = inputs[inputs.indexOf(input) + (e.shiftKey ? -1 : 1)];
+					if (next) { e.preventDefault(); next.select(); next.focus(); }
+					return;
+				}
+				if (e.key === 'Escape') {
+					// Undo the changes made since the message got the focus
+					entry.message = initialMessage;
+					input.value = typeof initialMessage === 'string' ? initialMessage : entry.subject;
+					labelRow(row, entry, index);
+				} else if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) {
+					return;
+				}
+				e.preventDefault();
+				e.stopPropagation();
+				focusSelected();
 			});
 			subject.appendChild(input);
 		} else {
@@ -744,19 +910,23 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 		const groupInd = document.createElement('span');
 		groupInd.className = 'group-indicator';
+		groupInd.setAttribute('aria-hidden', 'true');
 		groupInd.textContent = '\\u2937'; // ⤷ meld-into-above marker (flipped by the styles when the newest commit is first)
 		groupInd.title = 'Melds into the commit ' + (sortNewest ? 'below' : 'above');
 
 		const date = document.createElement('div');
 		date.className = 'row-date';
+		date.setAttribute('role', 'gridcell');
 		date.textContent = entry.relativeDate || '';
 
 		const hashCell = document.createElement('div');
 		hashCell.className = 'row-hash';
+		hashCell.setAttribute('role', 'gridcell');
 		hashCell.textContent = entry.hash.substring(0, 7);
 
 		const card = document.createElement('div');
 		card.className = 'entry-card';
+		card.setAttribute('role', 'presentation');
 		card.appendChild(groupInd);
 		card.appendChild(actionCell);
 		card.appendChild(subject);
@@ -765,21 +935,16 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 		row.appendChild(timeline);
 		row.appendChild(card);
+		markRow(row, false);
 
 		row.addEventListener('mousedown', function(e) { if (!e.target.closest('.action-dd')) setSelected(index); });
-		ddBtn.addEventListener('mousedown', function(e) {
-			e.stopPropagation();
-			setSelected(index);
+		row.addEventListener('focusin', function() { if (selectedIndex !== index) setSelected(index); });
+		ddBtn.addEventListener('click', function() {
 			if (dd.classList.contains('open')) {
-				dd.classList.remove('open');
+				closeMenu(true);
 			} else {
-				document.querySelectorAll('.action-dd.open').forEach(function(d) { d.classList.remove('open'); });
-				const rect = ddBtn.getBoundingClientRect();
-				dd.classList.add('open');
-				// Open above the button when there isn't enough space below it
-				const fitsBelow = rect.bottom + 2 + ddList.offsetHeight <= window.innerHeight;
-				ddList.style.top = (fitsBelow ? rect.bottom + 2 : Math.max(rect.top - 2 - ddList.offsetHeight, 2)) + 'px';
-				ddList.style.left = rect.left + 'px';
+				setSelected(index);
+				openMenu(dd);
 			}
 		});
 
@@ -813,17 +978,18 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 				selectedIndex = -1;
 				render(false);
 				setSelected(newSel);
+				focusSelected();
 			}
 		});
 		return row;
 	}
 
 	function setSelected(i) {
-		document.querySelectorAll('.entry.selected').forEach(function(el) { el.classList.remove('selected'); });
+		document.querySelectorAll('.entry.selected').forEach(function(el) { markRow(el, false); });
 		selectedIndex = i;
 		if (i < 0 || i >= entries.length) return;
 		const rows = document.querySelectorAll('.entry');
-		if (rows[i]) { rows[i].classList.add('selected'); rows[i].scrollIntoView({ block: 'nearest' }); }
+		if (rows[i]) { markRow(rows[i], true); rows[i].scrollIntoView({ block: 'nearest' }); }
 	}
 
 	function setAction(i, action) {
@@ -835,7 +1001,7 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		// Rebuild the row so the inline message editor / edited indicator / grouping reflect the new action.
 		const newRow = makeRow(entries[i], i);
 		rows[i].replaceWith(newRow);
-		if (i === selectedIndex) newRow.classList.add('selected');
+		if (i === selectedIndex) markRow(newRow, true);
 		updateResult();
 	}
 
@@ -845,35 +1011,49 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 		entries.splice(to, 0, moved);
 		render(false);
 		setSelected(to);
+		focusSelected();
 	}
 
 	document.addEventListener('keydown', function(e) {
-		const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON');
-		if (inField) {
-			// Allow starting the rebase from within the inline message editor.
-			if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.getElementById('startBtn').click(); }
+		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+			e.preventDefault();
+			closeMenu(true);
+			document.getElementById('startBtn').click();
 			return;
 		}
-		if (!e.altKey) {
-			if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(Math.min(selectedIndex + 1, entries.length - 1)); return; }
-			if (e.key === 'ArrowUp')   { e.preventDefault(); setSelected(Math.max(selectedIndex - 1, 0)); return; }
-			if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.getElementById('startBtn').click(); return; }
-		}
+		const menu = document.querySelector('.action-dd.open');
+		if (menu) { handleMenuKey(e, menu); return; }
+		if (e.target.closest('input, #footer') || e.ctrlKey || e.metaKey || e.shiftKey || selectedIndex < 0) return;
+
+		const onButton = e.target.closest('button') !== null; // Enter & Space press the button
+		const inList = !onButton || e.target.closest('.entry') !== null;
+		const last = entries.length - 1;
+		const target = { ArrowDown: Math.min(selectedIndex + 1, last), ArrowUp: Math.max(selectedIndex - 1, 0), Home: 0, End: last }[e.key];
 		if (e.altKey) {
-			if (e.key === 'ArrowDown' && selectedIndex >= 0) { e.preventDefault(); moveEntry(selectedIndex, selectedIndex + 1); return; }
-			if (e.key === 'ArrowUp'   && selectedIndex >= 0) { e.preventDefault(); moveEntry(selectedIndex, selectedIndex - 1); return; }
+			if (!inList || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+			if (target !== selectedIndex) moveEntry(selectedIndex, target);
+		} else if (typeof target === 'number') {
+			if (inList) setSelected(target); // From the button above the list, move to the selected commit
+			focusSelected();
+		} else if ((e.key === 'Enter' || e.key === ' ') && !onButton) {
+			const row = document.querySelectorAll('.entry')[selectedIndex];
+			const input = e.key === 'Enter' && row.querySelector('.msg-input'), dd = row.querySelector('.action-dd');
+			if (!e.repeat && input) {
+				focusSelected('.msg-input');
+			} else if (!e.repeat && dd) {
+				openMenu(dd);
+			}
+		} else if (inList && getActionForKey(e)) {
+			setAction(selectedIndex, getActionForKey(e));
+			focusSelected(onButton ? '.action-dd-btn' : undefined);
+		} else {
+			return;
 		}
-		if (e.target.closest('.action-dd')) return;
-		if (selectedIndex < 0) return;
-		const shortcuts = { p: 'pick', r: 'reword', e: 'edit', s: 'squash', f: 'fixup', d: 'drop' };
-		const action = shortcuts[e.key];
-		if (action) { e.preventDefault(); setAction(selectedIndex, action); }
+		e.preventDefault();
 	});
 
 	document.addEventListener('mousedown', function(e) {
-		if (!e.target.closest('.action-dd')) {
-			document.querySelectorAll('.action-dd.open').forEach(function(d) { d.classList.remove('open'); });
-		}
+		if (!e.target.closest('.action-dd')) closeMenu(false);
 	});
 
 	function setLoading(loading) {
@@ -910,20 +1090,32 @@ body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vs
 
 	window.addEventListener('message', function(event) {
 		const msg = event.data;
-		if (msg.command === 'error') { setLoading(false); showError(msg.message); }
+		if (msg.command === 'error') {
+			setLoading(false);
+			showError(msg.message);
+			// The button lost the focus while it was disabled
+			if (document.hasFocus() && document.activeElement === document.body) document.getElementById('startBtn').focus();
+		}
 	});
 
 	updateMeldDescriptions();
 	render(false);
 	if (entries.length > 0) setSelected(0);
 
+	// Start at the first commit, without taking the focus from elsewhere in Visual Studio Code
+	if (document.hasFocus()) {
+		focusSelected();
+	} else {
+		window.addEventListener('focus', function() {
+			if (document.activeElement === null || document.activeElement === document.body) focusSelected();
+		}, { once: true });
+	}
+
 	document.getElementById('sort-btn').addEventListener('click', function() {
 		sortNewest = !sortNewest;
 		entries.reverse();
 		if (selectedIndex >= 0) selectedIndex = entries.length - 1 - selectedIndex;
-		document.getElementById('sort-btn').innerHTML = sortNewest
-			? '\u2191\u2193&nbsp;Newest first'
-			: '\u2191\u2193&nbsp;Oldest first';
+		document.getElementById('sort-label').textContent = sortNewest ? 'Newest first' : 'Oldest first';
 		updateMeldDescriptions();
 		render(true);
 	});
