@@ -28,8 +28,9 @@ body #view{
 	overflow-x:hidden;
 	overflow-y:auto;
 }
-body #view:focus{
-	outline:none;
+/* The controls and column headers cover the top of the view while it's scrolled */
+body #view{
+	scroll-padding-top:calc(var(--controls-height, 36px) + 32px);
 }
 
 body.selection-background-color-exists ::-moz-selection{
@@ -324,6 +325,17 @@ code{
 		max-width:80px;
 	}
 }
+/* The description needs the space the most in a narrow view, the hash and author are also shown in the Commit Details View */
+@media screen and (max-width: 600px) {
+	#commitTable .commitCol{
+		display:none;
+	}
+}
+@media screen and (max-width: 480px) {
+	#commitTable .authorCol{
+		display:none;
+	}
+}
 
 .tableColHeader{
 	position:relative;
@@ -383,6 +395,7 @@ code{
 }
 
 .cdvControlBtn{
+	display:block;
 	position:relative;
 	margin:4px;
 	width:24px;
@@ -510,13 +523,9 @@ code{
 .cdvCopyHash{
 	width:18px;
 	height:18px;
-	margin:0 0 0 2px;
-	padding:0;
-	border:0;
+	margin-left:2px;
 	border-radius:var(--gg-radius-s);
-	background:none;
 	vertical-align:top;
-	cursor:pointer;
 }
 .cdvCopyHash:hover{
 	background-color:var(--gg-toolbar-hover);
@@ -599,7 +608,7 @@ body.vscode-high-contrast #cdvSummary a, body.vscode-high-contrast #cdvSummary s
 	margin-right:8px;
 	vertical-align:top;
 	fill:var(--vscode-editor-foreground);
-	animation:loadingIconAnimation 2s linear infinite;
+	animation:var(--gg-loading-animation);
 }
 
 .cdvHeightResize{
@@ -608,6 +617,28 @@ body.vscode-high-contrast #cdvSummary a, body.vscode-high-contrast #cdvSummary s
 	right:0;
 	height:6px;
 	cursor:row-resize;
+}
+
+/* There isn't enough space for two columns in a narrow view, so the files are below the summary (overriding the position of the divider) */
+@media screen and (max-width: 600px) {
+	#cdvContent{
+		box-sizing:border-box;
+		border-right:1px solid var(--gg-border);
+		overflow-x:hidden;
+		overflow-y:auto;
+	}
+	#cdvSummary, #cdvFiles{
+		position:static;
+		width:auto !important;
+		border-right:0;
+		overflow:hidden;
+	}
+	#cdvFiles{
+		border-top:1px solid var(--gg-border);
+	}
+	#cdvDivider{
+		display:none;
+	}
 }
 
 #cdv.inline #cdvContent, #cdv.inline #cdvControls{
@@ -695,6 +726,9 @@ body.vscode-high-contrast #cdvSummary a, body.vscode-high-contrast #cdvSummary s
 .fileTreeFileAction{
 	margin-left:8px;
 	opacity:0;
+}
+.fileTreeFileRecord:focus-within .fileTreeFileAction{
+	opacity:1;
 }
 .fileTreeFileRecord:hover .fileTreeFileAction, .fileTreeFileRecord.contextMenuActive .fileTreeFileAction, .fileTreeFileRecord.dialogActive .fileTreeFileAction{
 	cursor:pointer;
@@ -813,7 +847,7 @@ body.vscode-high-contrast #commitTable tr.commit.findCurrentCommit{
 }
 
 #commitTable tr.commit.flash{
-	animation:flash-commit 0.75s linear;
+	animation:var(--gg-flash-animation);
 }
 @keyframes flash-commit{
 	0%   {}
@@ -822,6 +856,9 @@ body.vscode-high-contrast #commitTable tr.commit.findCurrentCommit{
 	50%  {background-color:var(--git-graph-flashPrimary);}
 	65%  {background-color:var(--git-graph-flashPrimary);}
 	100% {}
+}
+@keyframes highlight-commit{
+	0%, 100% {background-color:var(--git-graph-flashSecondary);}
 }
 
 
@@ -925,7 +962,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 	fill:var(--vscode-editor-foreground);
 	margin-right:10px;
 	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	animation:var(--gg-loading-animation);
 }
 @keyframes loadingIconAnimation{
 	0%{ transform:rotate(0deg); opacity:0.7; }
@@ -933,6 +970,10 @@ body.tagLabelsRightAligned .gitRef.tag{
 	50%{ opacity:0.7; }
 	75%{ opacity:1; }
 	100%{ transform:rotate(360deg); opacity:0.7; }
+}
+@keyframes loadingIconPulse{
+	0%, 100%{ opacity:1; }
+	50%{ opacity:0.4; }
 }
 
 
@@ -1032,10 +1073,24 @@ body.tagLabelsRightAligned .gitRef.tag{
 #refreshBtn.refreshing svg{
 	width:13.5px !important;
 	height:18px !important;
-	animation:loadingIconAnimation 2s linear infinite;
+	animation:var(--gg-loading-animation);
 }
 
 @media screen and (max-width: 600px) {
+	#controlsLeft{
+		position:relative;
+	}
+	#controlsLeft .dropdown{
+		position:static;
+	}
+	#controlsLeft .dropdownCurrentValue{
+		position:relative;
+	}
+	#controlsLeft .dropdownMenu{
+		right:auto !important;
+		max-width:calc(100vw - 20px);
+		box-sizing:border-box;
+	}
 	#showRemoteBranchesControl .unselectable{
 		display:none;
 	}
@@ -1044,15 +1099,25 @@ body.tagLabelsRightAligned .gitRef.tag{
 	}
 }
 
-#controls input:focus{
-	outline:none;
-}
 #controls label{
 	cursor:pointer;
 }
 
 
 /* Buttons */
+
+button{
+	box-sizing:border-box;
+	margin:0;
+	padding:0;
+	border:0;
+	background:none;
+	color:inherit;
+	fill:inherit;
+	font:inherit;
+	text-align:center;
+	cursor:pointer;
+}
 
 #loadMoreCommitsBtn, #rescanForReposBtn{
 	height:28px;
@@ -1064,6 +1129,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 }
 #rescanForReposBtn{
 	width:350px;
+	max-width:100%;
 }
 
 .roundedBtn{

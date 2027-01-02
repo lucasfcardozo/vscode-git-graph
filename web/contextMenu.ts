@@ -24,6 +24,7 @@ class ContextMenu {
 	private elem: HTMLElement | null = null;
 	private onClose: (() => void) | null = null;
 	private target: ContextMenuTarget | null = null;
+	private returnFocus: HTMLElement | null = null; // The element that had the focus when the context menu was opened
 
 	/**
 	 * Construct a new ContextMenu instance.
@@ -40,7 +41,7 @@ class ContextMenu {
 	 * @param actions The collection of actions to display in the context menu.
 	 * @param checked Should the context menu display checks to the left of each action.
 	 * @param target The target that the context menu was triggered on.
-	 * @param event The mouse event that triggered the context menu.
+	 * @param event The mouse event that triggered the context menu (or the equivalent created by `triggerContextMenu`).
 	 * @param frameElem The HTML Element that the context menu should be rendered within (and be positioned relative to it's content).
 	 * @param onClose An optional callback to be invoked when the context menu is closed.
 	 * @param className An optional class name to add to the context menu.
@@ -53,13 +54,13 @@ class ContextMenu {
 			let groupHtml = '';
 			for (let j = 0; j < actions[i].length; j++) {
 				if (actions[i][j].visible) {
-					groupHtml += '<li class="contextMenuItem" data-index="' + handlerId++ + '">' + (checked ? '<span class="contextMenuItemCheck">' + (actions[i][j].checked ? SVG_ICONS.check : '') + '</span>' : '') + actions[i][j].title + '</li>';
+					groupHtml += '<li class="contextMenuItem" role="' + (checked ? 'menuitemcheckbox" aria-checked="' + !!actions[i][j].checked : 'menuitem') + '" tabindex="-1" data-index="' + handlerId++ + '">' + (checked ? '<span class="contextMenuItemCheck">' + (actions[i][j].checked ? SVG_ICONS.check : '') + '</span>' : '') + actions[i][j].title + '</li>';
 					handlers.push(actions[i][j].onClick);
 				}
 			}
 
 			if (groupHtml !== '') {
-				if (html !== '') html += '<li class="contextMenuDivider"></li>';
+				if (html !== '') html += '<li class="contextMenuDivider" role="separator"></li>';
 				html += groupHtml;
 			}
 		}
@@ -69,6 +70,8 @@ class ContextMenu {
 		const menu = document.createElement('ul');
 		menu.className = 'contextMenu' + (checked ? ' checked' : '') + (className !== null ? ' ' + className : '');
 		menu.style.opacity = '0';
+		menu.setAttribute('role', 'menu');
+		menu.tabIndex = -1;
 		menu.innerHTML = html;
 		frameElem.appendChild(menu);
 		const menuBounds = menu.getBoundingClientRect(), frameBounds = frameElem.getBoundingClientRect();
@@ -95,6 +98,16 @@ class ContextMenu {
 			handlers[parseInt((<HTMLElement>(<Element>e.target).closest('.contextMenuItem')!).dataset.index!)]();
 		});
 
+		// The item that is highlighted always has the focus, so the mouse and the arrow keys can be used together
+		const items = <NodeListOf<HTMLElement>>menu.querySelectorAll('.contextMenuItem');
+		menu.addEventListener('mousemove', (e) => {
+			const item = <HTMLElement | null>(<Element>e.target).closest('.contextMenuItem');
+			focusElem(item !== null ? item : menu);
+		});
+		menu.addEventListener('mouseleave', () => focusElem(menu));
+		this.returnFocus = getFocussedElem();
+		focusElem(event.button === 2 || event.ctrlKey ? menu : items[0]); // Start at the first item if the menu was opened with the keyboard
+
 		menu.addEventListener('click', (e) => {
 			// The user clicked on the context menu (but not a specific item) => keep the context menu open to allow the user to reattempt clicking on a specific item
 			e.stopPropagation();
@@ -110,6 +123,8 @@ class ContextMenu {
 	 * Close the context menu (if one is currently open in the Git Graph View).
 	 */
 	public close() {
+		const hadFocus = this.elem !== null && this.elem.contains(getFocussedElem()), returnFocus = this.returnFocus;
+		this.returnFocus = null;
 		if (this.elem !== null) {
 			this.elem.remove();
 			this.elem = null;
@@ -120,6 +135,35 @@ class ContextMenu {
 			this.onClose = null;
 		}
 		this.target = null;
+		if (hadFocus) restoreFocus(returnFocus); // Otherwise the user has already moved the focus to another element
+	}
+
+	/**
+	 * Handle a key that was pressed while the context menu is open.
+	 * @param e The keyboard event.
+	 * @returns TRUE => The key was handled, FALSE => The key isn't used by the context menu.
+	 */
+	public handleKey(e: KeyboardEvent) {
+		if (this.elem === null) return false;
+		const items = <HTMLElement[]>Array.from(this.elem.querySelectorAll('.contextMenuItem'));
+		const index = items.indexOf(<HTMLElement>document.activeElement);
+
+		if (e.key === 'ArrowDown') {
+			items[index < items.length - 1 ? index + 1 : 0].focus();
+		} else if (e.key === 'ArrowUp') {
+			items[index > 0 ? index - 1 : items.length - 1].focus();
+		} else if (e.key === 'Home') {
+			items[0].focus();
+		} else if (e.key === 'End') {
+			items[items.length - 1].focus();
+		} else if (e.key === 'Enter' || e.key === ' ') {
+			if (index > -1 && !e.repeat) items[index].click(); // Don't repeat the key press that opened the context menu
+		} else if (e.key === 'Escape' || e.key === 'Tab') {
+			this.close();
+		} else {
+			return false;
+		}
+		return true;
 	}
 
 	/**
@@ -177,4 +221,13 @@ class ContextMenu {
 	public isTargetDynamicSource() {
 		return this.isOpen() && this.target !== null;
 	}
+}
+
+/**
+ * Open the context menu of an HTML Element in the same way as a right click, when it's requested with the keyboard.
+ * @param elem The HTML Element.
+ */
+function triggerContextMenu(elem: HTMLElement) {
+	const bounds = (elem.querySelector('.description, .fileTreeFile') || elem).getBoundingClientRect();
+	elem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: bounds.left + 8, clientY: bounds.bottom }));
 }

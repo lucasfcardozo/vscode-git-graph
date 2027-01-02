@@ -35,6 +35,86 @@ body{
 	--gg-radius-m:5px;
 	--gg-radius-l:8px;
 	--gg-shadow:0 4px 16px var(--vscode-widget-shadow, transparent);
+
+	--gg-motion:.12s;
+	--gg-loading-animation:loadingIconAnimation 2s linear infinite;
+	--gg-flash-animation:flash-commit 0.75s linear;
+}
+
+
+/* High contrast: the background of the buttons is black in the dark theme, so the primary button is filled with the colour of its border. The states that are only shown by a background in other themes have an outline. */
+
+body.vscode-high-contrast{
+	--gg-active-outline:var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+body.vscode-high-contrast:not(.vscode-high-contrast-light){
+	--gg-button:var(--vscode-contrastBorder, var(--vscode-editor-foreground));
+	--gg-button-foreground:var(--vscode-editor-background);
+	--gg-button-hover:var(--vscode-editor-foreground);
+}
+body.vscode-high-contrast #controlsRight button:hover, body.vscode-high-contrast .cdvControlBtn:hover, body.vscode-high-contrast .cdvCopyHash:hover, body.vscode-high-contrast .fileTreeFileAction:hover, body.vscode-high-contrast .findWidget button:not(.disabled):hover, body.vscode-high-contrast #settingsWidget button:hover, body.vscode-high-contrast .roundedBtn:hover, body.vscode-high-contrast .fileTreeFileRecord:hover, body.vscode-high-contrast .fileTreeFolder:hover, body.vscode-high-contrast .fileTreeRepo:hover{
+	outline:1px dashed var(--gg-active-outline);
+	outline-offset:-1px;
+}
+body.vscode-high-contrast #commitTable tr.commit:hover, body.vscode-high-contrast #commitTable tr.commit.contextMenuActive, body.vscode-high-contrast #commitTable tr.commit.dialogActive{
+	outline:1px dashed var(--gg-active-outline);
+	outline-offset:-1px;
+}
+body.vscode-high-contrast #commitTable tr.commit.commitDetailsOpen, body.vscode-high-contrast .cdvControlBtn.active, body.vscode-high-contrast .findWidget button.active, body.vscode-high-contrast .fileTreeFileRecord.contextMenuActive, body.vscode-high-contrast .fileTreeFileRecord.dialogActive{
+	outline:1px solid var(--gg-active-outline);
+	outline-offset:-1px;
+}
+
+
+/* Keyboard focus. It's only shown when the keyboard is used, and not after a click. */
+
+:focus-visible{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:-1px;
+}
+#view:focus, .dialog:focus, #settingsWidget:focus, .contextMenu:focus, .contextMenuItem:focus{
+	outline:none;
+}
+#commitTable tr.commit:focus-visible, #commitTable #tableColHeaders:focus-visible, .cdvControlBtn:focus-visible, .fileTreeFileRecord:focus-visible, .fileTreeFolder:focus-visible, .fileTreeRepo:focus-visible{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:-1px;
+}
+.roundedBtn:focus-visible, .settingsSectionButtons > button:focus-visible{
+	outline-offset:2px;
+}
+.gitRef:focus-visible{
+	outline:2px solid var(--vscode-focusBorder);
+	outline-offset:1px;
+}
+.gitRefHeadRemote:focus-visible{
+	outline-color:currentColor;
+}
+label > input:focus-visible ~ .customCheckbox, label > input:focus-visible ~ .customRadio{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:1px;
+}
+body.vscode-high-contrast #commitTable tr.commit:focus-visible, body.vscode-high-contrast .fileTreeFileRecord:focus-visible, body.vscode-high-contrast .fileTreeFolder:focus-visible, body.vscode-high-contrast .fileTreeRepo:focus-visible, body.vscode-high-contrast button:focus-visible{
+	outline:2px solid var(--vscode-focusBorder);
+	outline-offset:-2px;
+}
+body.vscode-high-contrast .roundedBtn:focus-visible, body.vscode-high-contrast .settingsSectionButtons > button:focus-visible{
+	outline-offset:2px;
+}
+
+
+/* Reduced motion: the widgets appear without sliding, the loading icons pulse instead of rotating, and a commit is highlighted without flashing. Set by the operating system, or by the "workbench.reduceMotion" setting. */
+
+@media (prefers-reduced-motion: reduce){
+	body{
+		--gg-motion:0s;
+		--gg-loading-animation:loadingIconPulse 2s linear infinite;
+		--gg-flash-animation:highlight-commit 0.75s linear;
+	}
+}
+body.vscode-reduce-motion{
+	--gg-motion:0s;
+	--gg-loading-animation:loadingIconPulse 2s linear infinite;
+	--gg-flash-animation:highlight-commit 0.75s linear;
 }
 
 

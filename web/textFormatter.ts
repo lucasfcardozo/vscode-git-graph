@@ -429,7 +429,7 @@ class TextFormatter {
 					html.push('<code>', escapeHtml(node.value), '</code>');
 					break;
 				case TF.NodeType.CommitHash:
-					html.push('<span class="', CLASS_INTERNAL_URL, '" data-type="commit" data-value="', escapeHtml(node.commit), '" tabindex="-1">', escapeHtml(input.substring(node.start, node.end + 1)), '</span>');
+					html.push('<span class="', CLASS_INTERNAL_URL, '" data-type="commit" data-value="', escapeHtml(node.commit), '" role="link" tabindex="-1">', escapeHtml(input.substring(node.start, node.end + 1)), '</span>');
 					break;
 				case TF.NodeType.Url:
 					html.push('<a class="', CLASS_EXTERNAL_URL, '" href="', escapeHtml(node.url), '" tabindex="-1">', escapeHtml(node.displayText), '</a>');

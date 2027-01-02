@@ -780,20 +780,20 @@ export class GitGraphView extends Disposable {
 					<div id="controlsLeft">
 						<span id="repoControl"><div id="repoDropdown" class="dropdown"></div></span>
 						<span id="branchControl"><div id="branchDropdown" class="dropdown"></div></span>
-						<label id="showRemoteBranchesControl" title="Show Remote Branches"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span><span class="unselectable">Show Remote Branches</span></label>
+						<label id="showRemoteBranchesControl" title="Show Remote Branches"><input type="checkbox" id="showRemoteBranchesCheckbox"><span class="customCheckbox"></span><span class="unselectable">Show Remote Branches</span></label>
 					</div>
 					<div id="controlsRight">
-						<div id="findBtn" title="Find"></div>
-						<div id="terminalBtn" title="Open a Terminal for this Repository"></div>
-						<div id="settingsBtn" title="Repository Settings"></div>
-						<div id="fetchBtn"></div>
-						<div id="refreshBtn"></div>
+						<button type="button" id="findBtn" title="Find"></button>
+						<button type="button" id="terminalBtn" title="Open a Terminal for this Repository"></button>
+						<button type="button" id="settingsBtn" title="Repository Settings"></button>
+						<button type="button" id="fetchBtn"></button>
+						<button type="button" id="refreshBtn"></button>
 					</div>
 				</div>
 				<div id="rebase-banner" style="display:none">
 					<span id="rebase-banner-msg">⚠&nbsp;Rebase in progress</span>
-					<span class="roundedBtn" id="continueRebaseBtn">Continue</span>
-					<span class="roundedBtn" id="abortRebaseBtn">Abort</span>
+					<button type="button" class="roundedBtn" id="continueRebaseBtn">Continue</button>
+					<button type="button" class="roundedBtn" id="abortRebaseBtn">Abort</button>
 				</div>
 				<div id="content">
 					<div id="commitGraph"></div>
@@ -810,7 +810,7 @@ export class GitGraphView extends Disposable {
 			<h2>Unable to load Git Graph</h2>
 			<p class="unableToLoadMessage">No Git repositories were found in the current workspace when it was last scanned by Git Graph.</p>
 			<p>If your repositories are in subfolders of the open workspace folder(s), make sure you have set the Git Graph Setting "git-graph-plus.maxDepthOfRepoSearch" appropriately (read the <a href="https://github.com/mhutchie/vscode-git-graph/wiki/Extension-Settings#max-depth-of-repo-search" target="_blank">documentation</a> for more information).</p>
-			<p><div id="rescanForReposBtn" class="roundedBtn">Re-scan the current workspace for repositories</div></p>
+			<button type="button" id="rescanForReposBtn" class="roundedBtn">Re-scan the current workspace for repositories</button>
 			<script nonce="${nonce}">(function(){ var api = acquireVsCodeApi(); document.getElementById('rescanForReposBtn').addEventListener('click', function(){ api.postMessage({command: 'rescanForRepos'}); }); })();</script>
 			</body>`;
 		}

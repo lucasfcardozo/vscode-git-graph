@@ -70,11 +70,11 @@
 .dropdownOption.selected{
 	background-color:var(--gg-fill);
 }
-.dropdownOption:hover{
+.dropdownOption.focussed{
 	background-color:var(--vscode-menu-selectionBackground, var(--vscode-menu-background));
 	color:var(--vscode-menu-selectionForeground, var(--vscode-menu-foreground));
 }
-body.vscode-high-contrast .dropdownOption:hover{
+body.vscode-high-contrast .dropdownOption.focussed{
 	outline:1px solid var(--vscode-menu-selectionBorder, transparent);
 	outline-offset:-1px;
 }
@@ -126,7 +126,7 @@ body.vscode-high-contrast .dropdownOption:hover{
 	opacity:0.7;
 }
 
-.dropdownOption:hover svg{
+.dropdownOption.focussed svg{
 	fill:var(--vscode-menu-selectionForeground, var(--vscode-menu-foreground));
 	opacity:0.85;
 }

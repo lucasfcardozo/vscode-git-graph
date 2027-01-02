@@ -17,6 +17,8 @@ class FindWidget {
 	private position: number = -1;
 	private visible: boolean = false;
 
+	private returnFocus: HTMLElement | null = null; // The element that had the focus when the widget was opened
+
 	private readonly widgetElem: HTMLElement;
 	private readonly inputElem: HTMLInputElement;
 	private readonly caseSensitiveElem: HTMLElement;
@@ -34,7 +36,12 @@ class FindWidget {
 		this.view = view;
 		this.widgetElem = document.createElement('div');
 		this.widgetElem.className = 'findWidget';
-		this.widgetElem.innerHTML = '<input id="findInput" type="text" placeholder="Find" disabled/><span id="findCaseSensitive" class="findModifier" title="Match Case">Aa</span><span id="findRegex" class="findModifier" title="Use Regular Expression">.*</span><span id="findPosition"></span><span id="findPrev" title="Previous match (Shift+Enter)"></span><span id="findNext" title="Next match (Enter)"></span><span id="findOpenCdv" title="Open the Commit Details View for the current match"></span><span id="findClose" title="Close (Escape)"></span>';
+		this.widgetElem.setAttribute('role', 'search');
+		this.widgetElem.innerHTML = '<span class="findField"><input id="findInput" type="text" placeholder="Find" aria-label="Find" disabled/>' +
+			'<button type="button" id="findCaseSensitive" class="findModifier" title="Match Case" aria-label="Match Case">Aa</button><button type="button" id="findRegex" class="findModifier" title="Use Regular Expression" aria-label="Use Regular Expression">.*</button></span>' +
+			'<span id="findPosition" role="status"></span>' +
+			'<button type="button" id="findPrev" title="Previous match (Shift+Enter)"></button><button type="button" id="findNext" title="Next match (Enter)"></button>' +
+			'<button type="button" id="findOpenCdv" title="Open the Commit Details View for the current match"></button><button type="button" id="findClose" title="Close (Escape)"></button>';
 		document.body.appendChild(this.widgetElem);
 
 		this.inputElem = <HTMLInputElement>document.getElementById('findInput')!;
@@ -62,20 +69,20 @@ class FindWidget {
 		});
 
 		this.caseSensitiveElem = document.getElementById('findCaseSensitive')!;
-		alterClass(this.caseSensitiveElem, CLASS_ACTIVE, workspaceState.findIsCaseSensitive);
+		setButtonActive(this.caseSensitiveElem, workspaceState.findIsCaseSensitive);
 		this.caseSensitiveElem.addEventListener('click', () => {
 			updateWorkspaceViewState('findIsCaseSensitive', !workspaceState.findIsCaseSensitive);
-			alterClass(this.caseSensitiveElem, CLASS_ACTIVE, workspaceState.findIsCaseSensitive);
+			setButtonActive(this.caseSensitiveElem, workspaceState.findIsCaseSensitive);
 			this.clearMatches();
 			this.findMatches(this.getCurrentHash(), true);
 			this.openCommitDetailsViewForCurrentMatchIfEnabled();
 		});
 
 		this.regexElem = document.getElementById('findRegex')!;
-		alterClass(this.regexElem, CLASS_ACTIVE, workspaceState.findIsRegex);
+		setButtonActive(this.regexElem, workspaceState.findIsRegex);
 		this.regexElem.addEventListener('click', () => {
 			updateWorkspaceViewState('findIsRegex', !workspaceState.findIsRegex);
-			alterClass(this.regexElem, CLASS_ACTIVE, workspaceState.findIsRegex);
+			setButtonActive(this.regexElem, workspaceState.findIsRegex);
 			this.clearMatches();
 			this.findMatches(this.getCurrentHash(), true);
 			this.openCommitDetailsViewForCurrentMatchIfEnabled();
@@ -84,21 +91,20 @@ class FindWidget {
 		this.positionElem = document.getElementById('findPosition')!;
 
 		this.prevElem = document.getElementById('findPrev')!;
-		this.prevElem.classList.add(CLASS_DISABLED);
 		this.prevElem.innerHTML = SVG_ICONS.arrowUp;
 		this.prevElem.addEventListener('click', () => this.prev());
 
 		this.nextElem = document.getElementById('findNext')!;
-		this.nextElem.classList.add(CLASS_DISABLED);
 		this.nextElem.innerHTML = SVG_ICONS.arrowDown;
 		this.nextElem.addEventListener('click', () => this.next());
+		this.renderNavigationButtons();
 
 		const openCdvElem = document.getElementById('findOpenCdv')!;
 		openCdvElem.innerHTML = SVG_ICONS.cdv;
-		alterClass(openCdvElem, CLASS_ACTIVE, workspaceState.findOpenCommitDetailsView);
+		setButtonActive(openCdvElem, workspaceState.findOpenCommitDetailsView);
 		openCdvElem.addEventListener('click', () => {
 			updateWorkspaceViewState('findOpenCommitDetailsView', !workspaceState.findOpenCommitDetailsView);
-			alterClass(openCdvElem, CLASS_ACTIVE, workspaceState.findOpenCommitDetailsView);
+			setButtonActive(openCdvElem, workspaceState.findOpenCommitDetailsView);
 			this.openCommitDetailsViewForCurrentMatchIfEnabled();
 		});
 
@@ -114,6 +120,7 @@ class FindWidget {
 	public show(transition: boolean) {
 		if (!this.visible) {
 			this.visible = true;
+			this.returnFocus = getFocussedElem();
 			this.inputElem.value = this.text;
 			this.inputElem.disabled = false;
 			this.updatePosition(-1, false);
@@ -128,6 +135,7 @@ class FindWidget {
 	 */
 	public close() {
 		if (!this.visible) return;
+		if (this.widgetElem.contains(document.activeElement)) restoreFocus(this.returnFocus);
 		this.visible = false;
 		this.widgetElem.classList.add(CLASS_TRANSITION);
 		this.widgetElem.classList.remove(CLASS_ACTIVE);
@@ -138,8 +146,7 @@ class FindWidget {
 		this.inputElem.value = this.text;
 		this.inputElem.disabled = true;
 		this.widgetElem.removeAttribute(ATTR_ERROR);
-		this.prevElem.classList.add(CLASS_DISABLED);
-		this.nextElem.classList.add(CLASS_DISABLED);
+		this.renderNavigationButtons();
 		this.view.saveState();
 	}
 
@@ -307,8 +314,7 @@ class FindWidget {
 			this.widgetElem.removeAttribute(ATTR_ERROR);
 		}
 
-		alterClass(this.prevElem, CLASS_DISABLED, this.matches.length === 0);
-		alterClass(this.nextElem, CLASS_DISABLED, this.matches.length === 0);
+		this.renderNavigationButtons();
 
 		let newPos = -1;
 		if (this.matches.length > 0) {
@@ -319,6 +325,16 @@ class FindWidget {
 			}
 		}
 		this.updatePosition(newPos, scrollToCommit);
+	}
+
+	/**
+	 * Render whether the previous and next buttons can be used. They aren't actually disabled, as they would lose the focus.
+	 */
+	private renderNavigationButtons() {
+		[this.prevElem, this.nextElem].forEach((elem) => {
+			alterClass(elem, CLASS_DISABLED, this.matches.length === 0);
+			elem.setAttribute('aria-disabled', (this.matches.length === 0).toString());
+		});
 	}
 
 	/**

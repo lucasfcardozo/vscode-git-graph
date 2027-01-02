@@ -59,8 +59,21 @@ View a Git Graph of your repository, and easily perform Git actions from the gra
             * `Up` / `Down`: The Commit Details View will be opened on the commit directly above or below it on the Git Graph View.
             * `CTRL/CMD + Up` / `CTRL/CMD + Down`: The Commit Details View will be opened on its child or parent commit on the same branch.
                 * If the Shift Key is also pressed (i.e. `CTRL/CMD + SHIFT + Up` / `CTRL/CMD + SHIFT + Down`), when branches or merges are encountered the alternative branch is followed.
-        * `Enter`: If a dialog is open, pressing enter submits the dialog, taking the primary (left) action.
-        * `Escape`: Closes the active dialog, context menu or the Commit Details View.
+        * `Tab` / `SHIFT + Tab`: Moves between the controls, the commits, and the contents of the Commit Details View.
+        * When a commit has the focus:
+            * `Up` / `Down` / `Home` / `End`: Moves to another commit. Pressing `Up` on the first commit moves to the column headers.
+            * `Left` / `Right`: Moves between the commit, and its branches, tags & links.
+            * `Enter`: Opens or closes the Commit Details View. On a branch, tag or the column headers, it opens the context menu.
+            * `SHIFT + Up` / `SHIFT + Down`: Moves to another commit, without opening it if the Commit Details View is open.
+            * `CTRL/CMD + Enter`: Compares the commit with the commit that is open in the Commit Details View.
+            * `SHIFT + F10` or the `Menu` key: Opens the context menu.
+        * When a file in the Commit Details View has the focus:
+            * `Up` / `Down` / `Home` / `End`: Moves to another file or folder.
+            * `Left` / `Right`: Closes or opens a folder, or moves between the actions of a file.
+            * `Enter`: Views the diff of the file.
+            * `SHIFT + F10` or the `Menu` key: Opens the context menu.
+        * `Enter`: If a dialog is open, pressing enter submits the dialog, taking the primary (highlighted) action.
+        * `Escape`: Closes the active dialog, context menu, dropdown, widget or the Commit Details View.
     * Resize the width of each column, and show/hide the Date, Author & Commit columns.
     * Common Emoji Shortcodes are automatically replaced with the corresponding emoji in commit messages (including all [gitmoji](https://gitmoji.carloscuesta.me/)). Custom Emoji Shortcode mappings can be defined in `git-graph.customEmojiShortcodeMappings`.
 * A broad range of configurable settings (e.g. graph style, branch colours, and more...). See the 'Extension Settings' section below for more information.

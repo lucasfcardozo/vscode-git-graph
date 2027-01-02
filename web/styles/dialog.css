@@ -7,6 +7,7 @@
 	transform:translateX(-50%);
 	border:1px solid var(--gg-overlay-border);
 	border-radius:var(--gg-radius-l);
+	max-width:calc(100vw - 16px);
 	font-size:13px;
 	line-height:18px;
 	z-index:41;
@@ -20,6 +21,7 @@
 	padding:16px 20px;
 	min-width:260px;
 	max-width:400px;
+	max-height:calc(100vh - 22px);
 }
 .dialog.message .dialogContent{
 	max-width:480px;
@@ -49,6 +51,14 @@
 
 .dialogContent > table.dialogForm td.inputCol{
 	width:100%;
+}
+@media screen and (max-width: 440px) {
+	.dialogContent > table.dialogForm{
+		min-width:0;
+	}
+	.dialogContent > table.dialogForm td{
+		white-space:normal;
+	}
 }
 
 .dialogContent > table.dialogForm.multi td:nth-child(1){
@@ -117,7 +127,7 @@
 
 .dialogButtons{
 	display:flex;
-	flex-direction:row-reverse;
+	justify-content:flex-end;
 	margin-top:20px;
 }
 .dialog .roundedBtn{
@@ -205,7 +215,7 @@
 	height:20px !important;
 	margin-top:2px;
 	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	animation:var(--gg-loading-animation);
 }
 
 .dialogContextMenu{

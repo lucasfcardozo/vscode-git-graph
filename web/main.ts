@@ -35,6 +35,9 @@ class GitGraphView {
 	private expandedCommit: ExpandedCommit | null = null;
 	private maxCommits: number;
 	private scrollTop = 0;
+	private commitTabStop: { hash: string | null, index: number } = { hash: null, index: 0 }; // The commit that is reached with the Tab key
+	private refocusCommits = false; // Should the focus return to the commit table once the commits have been loaded again
+	private cdvFocus: string | null = null; // The selector of the element to focus once the Commit Details View has been rendered again
 	private renderedGitBranchHead: string | null = null;
 	private renderedGitWorktreesKey: string = '';
 	private graphAvatarRefreshTimeout: NodeJS.Timer | null = null;
@@ -484,6 +487,10 @@ class GitGraphView {
 		this.closeCommitDetails(false);
 		this.saveState();
 		this.graph.loadCommits(this.commits, this.commitHead, this.commitLookup, this.onlyFollowFirstParent);
+		if (this.tableElem.contains(getFocussedElem())) {
+			this.refocusCommits = true;
+			focusElem(this.viewElem);
+		}
 		this.tableElem.innerHTML = '';
 		this.footerElem.innerHTML = '';
 		this.renderGraph();
@@ -882,6 +889,16 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
+		// The focus moves to the same element once the commits have been rendered
+		const focussedElem = getFocussedElem();
+		const focussedRow = focussedElem !== null && this.tableElem.contains(focussedElem) ? <HTMLElement | null>focussedElem.closest('#tableColHeaders, .commit') : null;
+		const focusSelector = focussedRow !== null ? getFocusSelector(focussedRow) : null;
+		this.saveCdvFocus();
+
+		const tabStop = this.commitTabStop.hash !== null && typeof this.commitLookup[this.commitTabStop.hash] === 'number'
+			? this.commitLookup[this.commitTabStop.hash]
+			: focussedRow !== null ? Math.min(this.commitTabStop.index, this.commits.length - 1) : 0;
+
 		let html = '<tr id="tableColHeaders"><th id="tableHeaderGraphCol" class="tableColHeader" data-col="0">Graph</th><th class="tableColHeader" data-col="1">Description</th>' +
 			(colVisibility.author ? '<th class="tableColHeader authorCol" data-col="2">Author</th>' : '') +
 			(colVisibility.commit ? '<th class="tableColHeader commitCol" data-col="3">Commit</th>' : '') +
@@ -932,7 +949,7 @@ class GitGraphView {
 				) + '."></span>'
 				: '';
 
-			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + (isUncommitted(commit.hash) ? ' uncommittedChanges' : '') + '" data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
+			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + (isUncommitted(commit.hash) ? ' uncommittedChanges' : '') + '" tabindex="' + (i === tabStop ? 0 : -1) + '" data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
 				(commit.worktree !== undefined ? this.generateUncommittedChangesCellsHtml(commit, colVisibility) : (
 					(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
 					(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars && !this.config.showAvatarsInGraph ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
@@ -941,8 +958,14 @@ class GitGraphView {
 				)) +
 				'</tr>';
 		}
-		this.tableElem.innerHTML = '<table>' + html + '</table>';
-		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</div>' : '';
+		this.tableElem.innerHTML = '<table role="grid" aria-label="Commits">' + html + '</table>';
+		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<button type="button" id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</button>' : '';
+		if (focussedRow !== null || (this.refocusCommits && focussedElem === this.viewElem)) {
+			const row = <HTMLElement | null>this.tableElem.querySelector(focussedRow !== null && focussedRow.id !== '' ? '#' + focussedRow.id : '.commit[tabindex="0"]');
+			const elem = row !== null && focusSelector !== null ? <HTMLElement | null>row.querySelector(focusSelector) : null;
+			if (elem !== null || row !== null) focusElem(elem !== null ? elem : row!);
+		}
+		this.refocusCommits = false;
 		this.makeTableResizable();
 		this.findWidget.refresh();
 		this.renderedGitBranchHead = this.gitBranchHead;
@@ -1026,6 +1049,7 @@ class GitGraphView {
 		this.refreshBtnElem.title = enabled ? 'Refresh' : 'Refreshing';
 		this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
 		alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
+		this.refreshBtnElem.setAttribute('aria-disabled', (!enabled).toString());
 	}
 
 	public renderTagDetails(tagName: string, commitHash: string, details: GG.GitTagDetails) {
@@ -1821,7 +1845,13 @@ class GitGraphView {
 
 	private makeTableResizable() {
 		let colHeadersElem = document.getElementById('tableColHeaders')!, cols = <HTMLCollectionOf<HTMLElement>>document.getElementsByClassName('tableColHeader');
-		let columnWidths: GG.ColumnWidth[], mouseX = -1, col = -1, colIndex = -1;
+		let columnWidths: GG.ColumnWidth[], mouseX = -1, col = -1, nextCol = -1;
+
+		const getColElem = (col: number) => Array.from(cols).find((elem) => elem.dataset.col === col.toString());
+		const isColDisplayed = (col: number) => {
+			const elem = getColElem(col);
+			return typeof elem !== 'undefined' && elem.offsetWidth > 0; // The stylesheet hides some columns when the view is narrow
+		};
 
 		const makeTableFixedLayout = () => {
 			cols[0].style.width = columnWidths[0] + 'px';
@@ -1885,17 +1915,15 @@ class GitGraphView {
 					this.graph.limitMaxWidth(columnWidths[0] + COLUMN_LEFT_RIGHT_PADDING);
 				} else {
 					let colWidth = col !== 1 ? columnWidths[col] : cols[1].clientWidth - COLUMN_LEFT_RIGHT_PADDING;
-					let nextCol = col + 1;
-					while (columnWidths[nextCol] === COLUMN_HIDDEN) nextCol++;
 
 					if (colWidth + mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = -colWidth + COLUMN_MIN_WIDTH;
 					if (columnWidths[nextCol] - mouseDeltaX < COLUMN_MIN_WIDTH) mouseDeltaX = columnWidths[nextCol] - COLUMN_MIN_WIDTH;
 					if (col !== 1) {
 						columnWidths[col] += mouseDeltaX;
-						cols[colIndex].style.width = columnWidths[col] + 'px';
+						getColElem(col)!.style.width = columnWidths[col] + 'px';
 					}
 					columnWidths[nextCol] -= mouseDeltaX;
-					cols[colIndex + 1].style.width = columnWidths[nextCol] + 'px';
+					getColElem(nextCol)!.style.width = columnWidths[nextCol] + 'px';
 				}
 				mouseX = mouseEvent.clientX;
 			}
@@ -1903,7 +1931,6 @@ class GitGraphView {
 		const stopResizingColumn: EventListener = () => {
 			if (col > -1) {
 				col = -1;
-				colIndex = -1;
 				mouseX = -1;
 				eventOverlay.remove();
 				this.saveColumnWidths(columnWidths);
@@ -1913,14 +1940,20 @@ class GitGraphView {
 		addListenerToClass('resizeCol', 'mousedown', (e) => {
 			if (e.target === null) return;
 			col = parseInt((<HTMLElement>e.target).dataset.col!);
-			while (columnWidths[col] === COLUMN_HIDDEN) col--;
+			while (!isColDisplayed(col)) col--;
+			nextCol = col + 1;
+			while (nextCol < columnWidths.length && !isColDisplayed(nextCol)) nextCol++;
+			if (nextCol === columnWidths.length) {
+				// There is no column on the right that is displayed
+				col = -1;
+				return;
+			}
 			mouseX = (<MouseEvent>e).clientX;
 
 			let isAuto = columnWidths[0] === COLUMN_AUTO;
 			for (let i = 0; i < cols.length; i++) {
 				let curCol = parseInt(cols[i].dataset.col!);
-				if (isAuto && curCol !== 1) columnWidths[curCol] = cols[i].clientWidth - COLUMN_LEFT_RIGHT_PADDING;
-				if (curCol === col) colIndex = i;
+				if (isAuto && curCol !== 1) columnWidths[curCol] = (isColDisplayed(curCol) ? cols[i].clientWidth : COLUMN_DEFAULT_WIDTHS[curCol]) - COLUMN_LEFT_RIGHT_PADDING;
 			}
 			if (isAuto) makeTableFixedLayout();
 			eventOverlay.create('colResize', processResizingColumn, stopResizingColumn);
@@ -1929,8 +1962,8 @@ class GitGraphView {
 		colHeadersElem.addEventListener('contextmenu', (e: MouseEvent) => {
 			handledEvent(e);
 
-			const toggleColumnState = (col: number, defaultWidth: number) => {
-				columnWidths[col] = columnWidths[col] !== COLUMN_HIDDEN ? COLUMN_HIDDEN : columnWidths[0] === COLUMN_AUTO ? COLUMN_AUTO : defaultWidth - COLUMN_LEFT_RIGHT_PADDING;
+			const toggleColumnState = (col: number) => {
+				columnWidths[col] = columnWidths[col] !== COLUMN_HIDDEN ? COLUMN_HIDDEN : columnWidths[0] === COLUMN_AUTO ? COLUMN_AUTO : COLUMN_DEFAULT_WIDTHS[col] - COLUMN_LEFT_RIGHT_PADDING;
 				this.saveColumnWidths(columnWidths);
 				this.render();
 			};
@@ -1947,19 +1980,19 @@ class GitGraphView {
 						title: 'Author',
 						visible: true,
 						checked: columnWidths[2] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(2, 128)
+						onClick: () => toggleColumnState(2)
 					},
 					{
 						title: 'Commit',
 						visible: true,
 						checked: columnWidths[3] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(3, 80)
+						onClick: () => toggleColumnState(3)
 					},
 					{
 						title: 'Date',
 						visible: true,
 						checked: columnWidths[4] !== COLUMN_HIDDEN,
-						onClick: () => toggleColumnState(4, 128)
+						onClick: () => toggleColumnState(4)
 					}
 				],
 				[
@@ -1996,9 +2029,12 @@ class GitGraphView {
 		}
 	}
 
+	/**
+	 * Get the number of columns that are displayed (some are hidden by the stylesheet when the view is narrow).
+	 */
 	private getNumColumns() {
-		let colVisibility = this.getColumnVisibility();
-		return 2 + (colVisibility.date ? 1 : 0) + (colVisibility.author ? 1 : 0) + (colVisibility.commit ? 1 : 0);
+		const cols = <HTMLElement[]>Array.from(document.getElementsByClassName('tableColHeader'));
+		return cols.filter((col) => col.offsetWidth > 0).length;
 	}
 
 	/**
@@ -2044,12 +2080,29 @@ class GitGraphView {
 			this.viewElem.scroll(0, elemTop + commitHeight / 2 - this.viewElem.clientHeight / 2);
 		}
 
+		if (flash) this.moveToCommit(elem);
 		if (flash && !elem.classList.contains('flash')) {
 			elem.classList.add('flash');
 			setTimeout(() => {
 				elem.classList.remove('flash');
 			}, 850);
 		}
+	}
+
+	/**
+	 * Make a commit the one that is reached with the Tab key. If the focus is already in the commit table, move it to this commit.
+	 * @param commitElem The HTML Element of the commit.
+	 */
+	private moveToCommit(commitElem: HTMLElement) {
+		this.setCommitTabStop(commitElem);
+		if (this.tableElem.contains(getFocussedElem())) focusElem(commitElem);
+	}
+
+	private setCommitTabStop(commitElem: HTMLElement) {
+		const commit = this.getCommitOfElem(commitElem);
+		if (commit === null) return;
+		setTabStop(this.tableElem.querySelector('.commit[tabindex="0"]'), commitElem);
+		this.commitTabStop = { hash: commit.hash, index: parseInt(commitElem.dataset.id!) };
 	}
 
 	/**
@@ -2061,6 +2114,11 @@ class GitGraphView {
 	}
 
 	private loadMoreCommits() {
+		if (this.footerElem.contains(getFocussedElem())) {
+			// Continue from the last commit that is already loaded
+			const elem = findCommitElemWithId(getCommitElems(), this.commits.length - 1);
+			if (elem !== null) focusElem(elem);
+		}
 		this.footerElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + 'Loading ...</h2>';
 		this.maxCommits += this.config.loadMoreCommits;
 		this.saveState();
@@ -2073,6 +2131,9 @@ class GitGraphView {
 	private observeWindowSizeChanges() {
 		let windowWidth = window.outerWidth, windowHeight = window.outerHeight;
 		window.addEventListener('resize', () => {
+			const cdvCell = <HTMLTableCellElement | null>document.querySelector('#cdv.inline > td:last-child');
+			if (cdvCell !== null) cdvCell.colSpan = this.getNumColumns() - 1;
+
 			if (windowWidth === window.outerWidth && windowHeight === window.outerHeight) {
 				this.renderGraph();
 			} else {
@@ -2153,21 +2214,17 @@ class GitGraphView {
 
 	private observeKeyboardEvents() {
 		document.addEventListener('keydown', (e) => {
+			const target = e.target instanceof HTMLElement ? e.target : document.body;
 			if (contextMenu.isOpen()) {
-				if (e.key === 'Escape') {
-					contextMenu.close();
-					handledEvent(e);
-				}
+				if (contextMenu.handleKey(e)) handledEvent(e);
+			} else if (e.key === 'Enter' && target.classList.contains(CLASS_INTERNAL_URL)) {
+				target.click();
+				handledEvent(e);
 			} else if (dialog.isOpen()) {
-				if (e.key === 'Escape') {
-					dialog.close();
-					handledEvent(e);
-				} else if (e.keyCode ? e.keyCode === 13 : e.key === 'Enter') {
-					// Use keyCode === 13 to detect 'Enter' events if available (for compatibility with IME Keyboards used by Chinese / Japanese / Korean users)
-					dialog.submit();
-					handledEvent(e);
-				}
-			} else if (this.expandedCommit !== null && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+				if (dialog.handleKey(e)) handledEvent(e);
+			} else if (this.handleCommitTableKey(e, target) || this.handleFileTreeKey(e, target)) {
+				handledEvent(e);
+			} else if (this.expandedCommit !== null && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && target.closest('#settingsWidget') === null) {
 				const curHashIndex = this.commitLookup[this.expandedCommit.commitHash];
 				let newHashIndex = -1;
 
@@ -2238,6 +2295,157 @@ class GitGraphView {
 				}
 			}
 		});
+
+		// The element that was last focussed in a list is the one that is reached with the Tab key
+		document.addEventListener('focusin', (e) => {
+			const target = <HTMLElement>e.target, commitElem = <HTMLElement | null>target.closest('.commit'), fileElem = <HTMLElement | null>target.closest(SELECTOR_FILE_TREE_ROW);
+			if (commitElem !== null) {
+				this.setCommitTabStop(commitElem);
+			} else if (fileElem !== null) {
+				setTabStop(document.querySelector('#cdvFiles [tabindex="0"]'), fileElem);
+			}
+		});
+
+		// The menu key always opens the context menu at the centre of an element, which can be far away from the text of a row
+		let menuKeyPressed = false;
+		document.addEventListener('keydown', (e) => {
+			menuKeyPressed = e.key === 'ContextMenu';
+		}, true);
+		document.addEventListener('contextmenu', (e) => {
+			if (!menuKeyPressed) return;
+			menuKeyPressed = false;
+			const elem = <HTMLElement | null>document.activeElement;
+			if (elem !== null && elem.closest('#tableColHeaders, .commit, .fileTreeFileRecord') !== null && !isUrlElem(elem)) {
+				handledEvent(e);
+				triggerContextMenu(elem);
+			}
+		}, true);
+		document.addEventListener('mousedown', () => menuKeyPressed = false, true);
+	}
+
+	/**
+	 * Handle a key that was pressed in the commit table. The up & down arrow keys move between the commits, and the left & right arrow
+	 * keys move between the reference labels & links of a commit.
+	 * @param e The keyboard event.
+	 * @param target The element that has the focus.
+	 * @returns TRUE => The key was handled, FALSE => The key isn't used by the commit table.
+	 */
+	private handleCommitTableKey(e: KeyboardEvent, target: HTMLElement) {
+		const row = <HTMLElement | null>target.closest('#tableColHeaders, .commit');
+		if (row === null) return false;
+		const isCommit = row.id === '';
+
+		if (e.key === 'F10' && e.shiftKey) {
+			triggerContextMenu(target);
+			return true;
+		} else if (e.key === 'Enter') {
+			if (isUrlElem(target)) return false;
+			if (e.repeat) return true;
+			if (isCommit && target === row) {
+				row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey }));
+			} else {
+				triggerContextMenu(target);
+			}
+			return true;
+		} else if (e.ctrlKey || e.metaKey || e.altKey) {
+			return false;
+		} else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+			const elems = [row].concat(Array.from(row.querySelectorAll('.gitRef, .gitRefHeadRemote, .' + CLASS_EXTERNAL_URL + ', .' + CLASS_INTERNAL_URL)));
+			const elem = elems[elems.indexOf(target) + (e.key === 'ArrowRight' ? 1 : -1)];
+			if (typeof elem !== 'undefined') focusElem(elem);
+			return true;
+		}
+
+		const index = isCommit ? parseInt(row.dataset.id!) : -1;
+		let newIndex: number;
+		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+			if (this.expandedCommit !== null && !e.shiftKey) return false; // The details of the previous or next commit are opened
+			newIndex = index + (e.key === 'ArrowUp' ? -1 : 1);
+		} else if (e.key === 'Home') {
+			newIndex = 0;
+		} else if (e.key === 'End') {
+			newIndex = this.commits.length - 1;
+		} else {
+			return false;
+		}
+
+		const elem = newIndex === -1 ? document.getElementById('tableColHeaders') : findCommitElemWithId(getCommitElems(), newIndex);
+		if (elem !== null) {
+			focusElem(elem);
+			const bounds = elem.getBoundingClientRect(), stickyHeight = this.getStickyHeight(), viewHeight = this.viewElem.clientHeight;
+			if (bounds.top < stickyHeight) {
+				this.viewElem.scrollTop += bounds.top - stickyHeight;
+			} else if (bounds.bottom > viewHeight) {
+				this.viewElem.scrollTop += bounds.bottom - viewHeight;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Handle a key that was pressed in the files of the Commit Details View. The up & down arrow keys move between the files, and the left & right
+	 * arrow keys open & close folders, or move between the actions of a file.
+	 * @param e The keyboard event.
+	 * @param target The element that has the focus.
+	 * @returns TRUE => The key was handled, FALSE => The key isn't used by the files.
+	 */
+	private handleFileTreeKey(e: KeyboardEvent, target: HTMLElement) {
+		const row = <HTMLElement | null>target.closest(SELECTOR_FILE_TREE_ROW), filesElem = document.getElementById('cdvFiles');
+		if (row === null || filesElem === null) return false;
+
+		if (e.key === 'F10' && e.shiftKey) {
+			triggerContextMenu(row);
+			return true;
+		} else if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) {
+			return false;
+		} else if (e.key === 'Enter' || e.key === ' ') {
+			if (target !== row) return false; // The button of an action has the focus
+			if (!e.repeat) (<HTMLElement>(row.querySelector('.fileTreeFile') || row)).click();
+			return true;
+		}
+
+		const isFolder = row.classList.contains('fileTreeFolder'), isClosed = row.parentElement!.classList.contains('closed');
+		const rows = (<HTMLElement[]>Array.from(filesElem.querySelectorAll(SELECTOR_FILE_TREE_ROW))).filter((elem) => elem.offsetParent !== null);
+		const index = rows.indexOf(row);
+		let elem: HTMLElement | null | undefined;
+		if (e.key === 'ArrowUp') {
+			elem = rows[index - 1];
+		} else if (e.key === 'ArrowDown') {
+			elem = rows[index + 1];
+		} else if (e.key === 'Home') {
+			elem = rows[0];
+		} else if (e.key === 'End') {
+			elem = rows[rows.length - 1];
+		} else if (e.key === 'ArrowRight') {
+			if (isFolder) {
+				if (isClosed) {
+					row.click();
+				} else {
+					elem = rows[index + 1];
+				}
+			} else {
+				const elems = [row].concat(Array.from(row.querySelectorAll('.fileTreeFileAction')));
+				elem = elems[elems.indexOf(target) + 1];
+			}
+		} else if (e.key === 'ArrowLeft') {
+			if (target !== row) {
+				const elems = [row].concat(Array.from(row.querySelectorAll('.fileTreeFileAction')));
+				elem = elems[elems.indexOf(target) - 1];
+			} else if (isFolder && !isClosed) {
+				row.click();
+			} else {
+				const folder = row.parentElement!.parentElement!.parentElement!; // The list item of the folder that contains this row
+				if (folder.tagName === 'LI') elem = <HTMLElement>folder.children[0];
+			}
+		} else {
+			return false;
+		}
+
+		if (elem) {
+			focusElem(elem);
+			elem.children[0].scrollIntoView({ block: 'nearest' }); // The row itself starts outside of the visible area
+		}
+		return true;
 	}
 
 	private observeUrls() {
@@ -2485,9 +2693,10 @@ class GitGraphView {
 
 		this.closeCommitDetails(false);
 		this.saveExpandedCommitLoading(parseInt(commitElem.dataset.id!), commit.hash, commitElem, null, null);
-		commitElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
+		setCommitDetailsOpen(commitElem, true);
 		this.renderCommitDetailsView(false);
 		this.requestCommitDetails(commit.hash, false);
+		this.moveToCommit(commitElem);
 	}
 
 	public closeCommitDetails(saveAndRender: boolean) {
@@ -2495,6 +2704,8 @@ class GitGraphView {
 		if (expandedCommit === null) return;
 
 		const elem = document.getElementById('cdv'), isDocked = this.isCdvDocked();
+		const hadFocus = this.cdvFocus !== null || (elem !== null && elem.contains(getFocussedElem()));
+		this.cdvFocus = null;
 		if (elem !== null) {
 			elem.remove();
 		}
@@ -2502,12 +2713,13 @@ class GitGraphView {
 			this.viewElem.style.bottom = '0px';
 		}
 		if (expandedCommit.commitElem !== null) {
-			expandedCommit.commitElem.classList.remove(CLASS_COMMIT_DETAILS_OPEN);
+			setCommitDetailsOpen(expandedCommit.commitElem, false);
 		}
 		if (expandedCommit.compareWithElem !== null) {
-			expandedCommit.compareWithElem.classList.remove(CLASS_COMMIT_DETAILS_OPEN);
+			setCommitDetailsOpen(expandedCommit.compareWithElem, false);
 		}
 		GitGraphView.closeCdvContextMenuIfOpen(expandedCommit);
+		if (hadFocus) restoreFocus(expandedCommit.commitElem);
 		this.expandedCommit = null;
 		if (saveAndRender) {
 			this.saveState();
@@ -2523,6 +2735,7 @@ class GitGraphView {
 
 		if (!this.isCdvDocked()) {
 			const elem = document.getElementById('cdv');
+			this.saveCdvFocus();
 			if (elem !== null) elem.remove();
 		}
 
@@ -2537,7 +2750,7 @@ class GitGraphView {
 		if (!refresh) {
 			expandedCommit.lastViewedFile = lastViewedFile;
 		}
-		expandedCommit.commitElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
+		setCommitDetailsOpen(expandedCommit.commitElem, true);
 		expandedCommit.loading = false;
 		this.saveState();
 
@@ -2592,8 +2805,8 @@ class GitGraphView {
 			}
 
 			this.saveExpandedCommitLoading(parseInt(commitElem.dataset.id!), commit.hash, commitElem, compareWithCommit.hash, compareWithElem);
-			commitElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
-			compareWithElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
+			setCommitDetailsOpen(commitElem, true);
+			setCommitDetailsOpen(compareWithElem, true);
 			this.renderCommitDetailsView(false);
 			this.requestCommitComparison(commit.hash, compareWithCommit.hash, false);
 		}
@@ -2604,7 +2817,7 @@ class GitGraphView {
 		if (expandedCommit === null || expandedCommit.compareWithHash === null) return;
 
 		if (expandedCommit.compareWithElem !== null) {
-			expandedCommit.compareWithElem.classList.remove(CLASS_COMMIT_DETAILS_OPEN);
+			setCommitDetailsOpen(expandedCommit.compareWithElem, false);
 		}
 		GitGraphView.closeCdvContextMenuIfOpen(expandedCommit);
 		if (saveAndRequestCommitDetails) {
@@ -2631,8 +2844,8 @@ class GitGraphView {
 		if (!refresh) {
 			expandedCommit.lastViewedFile = lastViewedFile;
 		}
-		expandedCommit.commitElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
-		expandedCommit.compareWithElem.classList.add(CLASS_COMMIT_DETAILS_OPEN);
+		setCommitDetailsOpen(expandedCommit.commitElem, true);
+		setCommitDetailsOpen(expandedCommit.compareWithElem, true);
 		expandedCommit.loading = false;
 		this.saveState();
 
@@ -2642,9 +2855,30 @@ class GitGraphView {
 
 	/* Render Commit Details / Comparison View */
 
+	/**
+	 * Remember which element of the Commit Details View has the focus, before it's rendered again.
+	 */
+	private saveCdvFocus() {
+		const elem = document.getElementById('cdv'), selector = elem !== null ? getFocusSelector(elem) : null;
+		if (selector !== null) this.cdvFocus = selector;
+	}
+
+	/**
+	 * Focus the element of the Commit Details View that had the focus before it was rendered again.
+	 */
+	private restoreCdvFocus() {
+		const expandedCommit = this.expandedCommit;
+		if (this.cdvFocus === null || expandedCommit === null) return;
+		const elem = <HTMLElement | null>document.querySelector('#cdv ' + this.cdvFocus);
+		if (elem === null && expandedCommit.loading) return; // The element could be rendered once the details have been loaded
+		if (document.activeElement === null || document.activeElement === document.body) restoreFocus(elem !== null ? elem : expandedCommit.commitElem); // Otherwise the user moved the focus to another element
+		this.cdvFocus = null;
+	}
+
 	private renderCommitDetailsView(refresh: boolean) {
 		const expandedCommit = this.expandedCommit;
 		if (expandedCommit === null || expandedCommit.commitElem === null) return;
+		this.saveCdvFocus();
 
 		let elem = document.getElementById('cdv'), html = '<div id="cdvContent">', isDocked = this.isCdvDocked();
 		const commitOrder = this.getCommitOrder(expandedCommit.commitHash, expandedCommit.compareWithHash === null ? expandedCommit.commitHash : expandedCommit.compareWithHash);
@@ -2674,10 +2908,10 @@ class GitGraphView {
 			);
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), isUncommitted(commitOrder.to)) + '</div><div id="cdvDivider"></div>';
 		}
-		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
-			(codeReviewPossible ? '<div id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</div>' : '') +
-			(!expandedCommit.loading ? '<div id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</div><div id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</div>' : '') +
-			(externalDiffPossible ? '<div id="cdvExternalDiff" class="cdvControlBtn">' + SVG_ICONS.linkExternal + '</div>' : '') +
+		html += '</div><div id="cdvControls"><button type="button" id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</button>' +
+			(codeReviewPossible ? '<button type="button" id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</button>' : '') +
+			(!expandedCommit.loading ? '<button type="button" id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</button><button type="button" id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</button>' : '') +
+			(externalDiffPossible ? '<button type="button" id="cdvExternalDiff" class="cdvControlBtn">' + SVG_ICONS.linkExternal + '</button>' : '') +
 			'</div><div class="cdvHeightResize"></div>';
 
 		elem.innerHTML = isDocked ? html : '<td><div class="cdvHeightResize"></div></td><td colspan="' + (this.getNumColumns() - 1) + '">' + html + '</td>';
@@ -2725,6 +2959,13 @@ class GitGraphView {
 			this.makeCdvDividerDraggable();
 
 			makeHashesCopyable();
+			makeLinksReachable(document.getElementById('cdvSummary')!);
+
+			observeElemScroll('cdvContent', expandedCommit.scrollTop.content || 0, (scrollTop) => {
+				if (this.expandedCommit === null) return;
+				this.expandedCommit.scrollTop.content = scrollTop;
+				GitGraphView.closeCdvContextMenuIfOpen(this.expandedCommit);
+			}, () => this.saveState());
 
 			observeElemScroll('cdvSummary', expandedCommit.scrollTop.summary, (scrollTop) => {
 				if (this.expandedCommit === null) return;
@@ -2792,6 +3033,7 @@ class GitGraphView {
 				});
 			}
 		}
+		this.restoreCdvFocus();
 	}
 
 	private generateCommitDetailsSummaryHtml(commitDetails: GG.GitCommitDetails, avatar: string | null) {
@@ -2857,9 +3099,9 @@ class GitGraphView {
 		const escapedHash = escapeHtml(hash), attrs = 'title="' + escapedHash + '">' + escapeHtml(abbrevCommit(hash)) + '</span>';
 		return '<span class="cdvHash">' +
 			(link && typeof this.commitLookup[hash] === 'number'
-				? '<span class="' + CLASS_INTERNAL_URL + '" data-type="commit" data-value="' + escapedHash + '" tabindex="-1" ' + attrs
+				? '<span class="' + CLASS_INTERNAL_URL + '" data-type="commit" data-value="' + escapedHash + '" role="link" ' + attrs
 				: '<span ' + attrs) +
-			'<button type="button" class="cdvCopyHash" data-hash="' + escapedHash + '" title="Copy Commit Hash to Clipboard" aria-label="Copy Commit Hash to Clipboard" tabindex="-1">' + SVG_ICONS.copy + '</button></span>';
+			'<button type="button" class="cdvCopyHash" data-hash="' + escapedHash + '" title="Copy Commit Hash to Clipboard" aria-label="Copy Commit Hash to Clipboard">' + SVG_ICONS.copy + '</button></span>';
 	}
 
 	private setCdvHeight(elem: HTMLElement, isDocked: boolean) {
@@ -3140,6 +3382,17 @@ class GitGraphView {
 			sendMessage({ command: 'openFile', repo: this.getCdvRepo(expandedCommit), hash: normalizeUncommittedHash(getCommitHashForFile(file, expandedCommit)), filePath: file.newFilePath });
 		};
 
+		const rows = <NodeListOf<HTMLElement>>document.getElementById('cdvFiles')!.querySelectorAll(SELECTOR_FILE_TREE_ROW);
+		for (let i = 0; i < rows.length; i++) {
+			let level = 1, folder = rows[i].parentElement!.parentElement!.parentElement!;
+			while (folder.tagName === 'LI') {
+				level++;
+				folder = folder.parentElement!.parentElement!;
+			}
+			rows[i].setAttribute('aria-level', level.toString());
+			if (i === 0) setTabStop(null, rows[i]);
+		}
+
 		addListenerToClass('fileTreeFolder', 'click', (e) => {
 			let expandedCommit = this.expandedCommit;
 			if (expandedCommit === null || expandedCommit.fileTree === null || e.target === null) return;
@@ -3148,6 +3401,7 @@ class GitGraphView {
 			let parent = sourceElem.parentElement!;
 			parent.classList.toggle('closed');
 			let isOpen = !parent.classList.contains('closed');
+			sourceElem.setAttribute('aria-expanded', isOpen.toString());
 			parent.children[0].children[0].innerHTML = isOpen ? SVG_ICONS.openFolder : SVG_ICONS.closedFolder;
 			parent.children[1].classList.toggle('hidden');
 			alterFileTreeFolderOpen(expandedCommit.fileTree, decodeURIComponent(sourceElem.dataset.folderpath!), isOpen);
@@ -3284,8 +3538,8 @@ class GitGraphView {
 		if (treeBtnElem === null || listBtnElem === null) return;
 
 		let listView = this.getFileViewType() === GG.FileViewType.List;
-		alterClass(treeBtnElem, CLASS_ACTIVE, !listView);
-		alterClass(listBtnElem, CLASS_ACTIVE, listView);
+		setButtonActive(treeBtnElem, !listView);
+		setButtonActive(listBtnElem, listView);
 	}
 
 	private renderCdvExternalDiffBtn() {
@@ -3340,7 +3594,7 @@ class GitGraphView {
 		if (btnElem === null) return;
 
 		let active = this.expandedCommit.codeReview !== null;
-		alterClass(btnElem, CLASS_ACTIVE, active);
+		setButtonActive(btnElem, active);
 		btnElem.title = (active ? 'End' : 'Start') + ' Code Review';
 	}
 }
@@ -3728,8 +3982,8 @@ function generateFileTreeHtml(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG
 			: generateFileTreeLeafHtml(cur.name, cur, gitFiles, lastViewedFile, fileContextMenuOpen, isUncommitted);
 	});
 
-	return (topLevelFolder ? '' : '<li' + (curFolderInfo.folder.open ? '' : ' class="closed"') + ' data-pathseg="' + encodeURIComponent(curFolderInfo.pathSeg) + '"><span class="fileTreeFolder' + (curFolderInfo.folder.reviewed ? '' : ' pendingReview') + '" title="./' + escapeHtml(curFolderInfo.folder.folderPath) + '" data-folderpath="' + encodeURIComponent(curFolderInfo.folder.folderPath) + '"><span class="fileTreeFolderIcon">' + (curFolderInfo.folder.open ? SVG_ICONS.openFolder : SVG_ICONS.closedFolder) + '</span><span class="gitFolderName">' + escapeHtml(curFolderInfo.name) + '</span></span>') +
-		'<ul class="fileTreeFolderContents' + (curFolderInfo.folder.open ? '' : ' hidden') + '">' + children.join('') + '</ul>' +
+	return (topLevelFolder ? '' : '<li role="none"' + (curFolderInfo.folder.open ? '' : ' class="closed"') + ' data-pathseg="' + encodeURIComponent(curFolderInfo.pathSeg) + '"><span class="fileTreeFolder' + (curFolderInfo.folder.reviewed ? '' : ' pendingReview') + '" role="treeitem" aria-expanded="' + curFolderInfo.folder.open + '" tabindex="-1" title="./' + escapeHtml(curFolderInfo.folder.folderPath) + '" data-folderpath="' + encodeURIComponent(curFolderInfo.folder.folderPath) + '"><span class="fileTreeFolderIcon">' + (curFolderInfo.folder.open ? SVG_ICONS.openFolder : SVG_ICONS.closedFolder) + '</span><span class="gitFolderName">' + escapeHtml(curFolderInfo.name) + '</span></span>') +
+		'<ul class="fileTreeFolderContents' + (curFolderInfo.folder.open ? '' : ' hidden') + '" role="' + (topLevelFolder ? 'tree" aria-label="Files' : 'group') + '">' + children.join('') + '</ul>' +
 		(topLevelFolder ? '' : '</li>');
 }
 
@@ -3761,7 +4015,7 @@ function generateFileListHtml(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG
 	for (let i = 0; i < sortedLeaves.length; i++) {
 		html += generateFileTreeLeafHtml(sortedLeaves[i].relPath, sortedLeaves[i].leaf, gitFiles, lastViewedFile, fileContextMenuOpen, isUncommitted);
 	}
-	return '<ul class="fileTreeFolderContents">' + html + '</ul>';
+	return '<ul class="fileTreeFolderContents" role="tree" aria-label="Files">' + html + '</ul>';
 }
 
 function generateFileTreeLeafHtml(name: string, leaf: FileTreeLeaf, gitFiles: ReadonlyArray<GG.GitFileChange>, lastViewedFile: string | null, fileContextMenuOpen: number, isUncommitted: boolean) {
@@ -3771,18 +4025,18 @@ function generateFileTreeLeafHtml(name: string, leaf: FileTreeLeaf, gitFiles: Re
 		const textFile = fileTreeFile.additions !== null && fileTreeFile.deletions !== null;
 		const diffPossible = fileTreeFile.type === GG.GitFileStatus.Untracked || textFile;
 		const changeTypeMessage = GIT_FILE_CHANGE_TYPES[fileTreeFile.type] + (fileTreeFile.type === GG.GitFileStatus.Renamed ? ' (' + escapeHtml(fileTreeFile.oldFilePath) + ' → ' + escapeHtml(fileTreeFile.newFilePath) + ')' : '');
-		return '<li data-pathseg="' + encodedName + '"><span class="fileTreeFileRecord' + (leaf.index === fileContextMenuOpen ? ' ' + CLASS_CONTEXT_MENU_ACTIVE : '') + '" data-index="' + leaf.index + '"><span class="fileTreeFile' + (diffPossible ? ' gitDiffPossible' : '') + (leaf.reviewed ? '' : ' ' + CLASS_PENDING_REVIEW) + '" title="' + (diffPossible ? 'Click to View Diff' : 'Unable to View Diff' + (fileTreeFile.type !== GG.GitFileStatus.Deleted ? ' (this is a binary file)' : '')) + ' • ' + changeTypeMessage + '"><span class="fileTreeFileIcon">' + SVG_ICONS.file + '</span><span class="gitFileName ' + fileTreeFile.type + '">' + escapedName + '</span></span>' +
+		return '<li role="none" data-pathseg="' + encodedName + '"><span class="fileTreeFileRecord' + (leaf.index === fileContextMenuOpen ? ' ' + CLASS_CONTEXT_MENU_ACTIVE : '') + '" role="treeitem" tabindex="-1" aria-label="' + escapedName + ', ' + changeTypeMessage + '" data-index="' + leaf.index + '"><span class="fileTreeFile' + (diffPossible ? ' gitDiffPossible' : '') + (leaf.reviewed ? '' : ' ' + CLASS_PENDING_REVIEW) + '" title="' + (diffPossible ? 'Click to View Diff' : 'Unable to View Diff' + (fileTreeFile.type !== GG.GitFileStatus.Deleted ? ' (this is a binary file)' : '')) + ' • ' + changeTypeMessage + '"><span class="fileTreeFileIcon">' + SVG_ICONS.file + '</span><span class="gitFileName ' + fileTreeFile.type + '">' + escapedName + '</span></span>' +
 			(initialState.config.enhancedAccessibility ? '<span class="fileTreeFileType" title="' + changeTypeMessage + '">' + fileTreeFile.type + '</span>' : '') +
 			(fileTreeFile.type !== GG.GitFileStatus.Added && fileTreeFile.type !== GG.GitFileStatus.Untracked && fileTreeFile.type !== GG.GitFileStatus.Deleted && textFile ? '<span class="fileTreeFileAddDel"><span class="fileTreeFileAdd" title="' + fileTreeFile.additions + ' addition' + (fileTreeFile.additions !== 1 ? 's' : '') + '">+' + fileTreeFile.additions + '</span><span class="fileTreeFileDel" title="' + fileTreeFile.deletions + ' deletion' + (fileTreeFile.deletions !== 1 ? 's' : '') + '">-' + fileTreeFile.deletions + '</span></span>' : '') +
 			(fileTreeFile.newFilePath === lastViewedFile ? '<span id="cdvLastFileViewed" title="Last File Viewed">' + SVG_ICONS.eyeOpen + '</span>' : '') +
-			'<span class="copyGitFile fileTreeFileAction" title="Copy Absolute File Path to Clipboard">' + SVG_ICONS.copy + '</span>' +
+			'<button type="button" class="copyGitFile fileTreeFileAction" tabindex="-1" title="Copy Absolute File Path to Clipboard">' + SVG_ICONS.copy + '</button>' +
 			(fileTreeFile.type !== GG.GitFileStatus.Deleted
-				? (diffPossible && !isUncommitted ? '<span class="viewGitFileAtRevision fileTreeFileAction" title="View File at this Revision">' + SVG_ICONS.commit + '</span>' : '') +
-				'<span class="openGitFile fileTreeFileAction" title="Open File">' + SVG_ICONS.openFile + '</span>'
+				? (diffPossible && !isUncommitted ? '<button type="button" class="viewGitFileAtRevision fileTreeFileAction" tabindex="-1" title="View File at this Revision">' + SVG_ICONS.commit + '</button>' : '') +
+				'<button type="button" class="openGitFile fileTreeFileAction" tabindex="-1" title="Open File">' + SVG_ICONS.openFile + '</button>'
 				: ''
 			) + '</span></li>';
 	} else {
-		return '<li data-pathseg="' + encodedName + '"><span class="fileTreeRepo" data-path="' + encodeURIComponent(leaf.path) + '" title="Click to View Repository"><span class="fileTreeRepoIcon">' + SVG_ICONS.closedFolder + '</span>' + escapedName + '</span></li>';
+		return '<li role="none" data-pathseg="' + encodedName + '"><span class="fileTreeRepo" role="treeitem" tabindex="-1" data-path="' + encodeURIComponent(leaf.path) + '" title="Click to View Repository"><span class="fileTreeRepoIcon">' + SVG_ICONS.closedFolder + '</span>' + escapedName + '</span></li>';
 	}
 }
 
@@ -4241,7 +4495,7 @@ function generateCdvFieldsHtml(fields: ReadonlyArray<CdvField>, avatar: string |
 }
 
 function generatePersonHtml(name: string, email: string) {
-	return escapeHtml(name) + (email !== '' ? ' <a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(email) + '" tabindex="-1">' + escapeHtml(email) + '</a>' : '');
+	return escapeHtml(name) + (email !== '' ? ' <a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(email) + '">' + escapeHtml(email) + '</a>' : '');
 }
 
 function generateDateHtml(unixTimestamp: number) {
@@ -4268,6 +4522,11 @@ function generateSignatureHtml(signature: GG.GitSignature) {
 				? SVG_ICONS.failed
 				: SVG_ICONS.inconclusive)
 		+ '</span>';
+}
+
+function setCommitDetailsOpen(commitElem: HTMLElement, open: boolean) {
+	alterClass(commitElem, CLASS_COMMIT_DETAILS_OPEN, open);
+	commitElem.setAttribute('aria-selected', open.toString());
 }
 
 function closeDialogAndContextMenu() {

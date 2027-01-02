@@ -14,6 +14,7 @@ class SettingsWidget {
 	private config: Readonly<GG.GitRepoConfig> | null = null;
 	private loading: boolean = false;
 	private scrollTop: number = 0;
+	private returnFocus: HTMLElement | null = null; // The element that had the focus when the widget was opened
 
 	private readonly widgetElem: HTMLElement;
 	private readonly contentsElem: HTMLElement;
@@ -29,7 +30,10 @@ class SettingsWidget {
 
 		this.widgetElem = document.createElement('div');
 		this.widgetElem.id = 'settingsWidget';
-		this.widgetElem.innerHTML = '<h2>Repository Settings</h2><div id="settingsContent"></div><div id="settingsLoading"></div><div id="settingsClose"></div>';
+		this.widgetElem.tabIndex = -1;
+		this.widgetElem.setAttribute('role', 'dialog');
+		this.widgetElem.setAttribute('aria-labelledby', 'settingsTitle');
+		this.widgetElem.innerHTML = '<h2 id="settingsTitle">Repository Settings</h2><div id="settingsContent"></div><div id="settingsLoading"></div><button type="button" id="settingsClose" title="Close (Escape)"></button>';
 		document.body.appendChild(this.widgetElem);
 
 		observeElemScroll('settingsContent', this.scrollTop, (scrollTop) => {
@@ -63,6 +67,8 @@ class SettingsWidget {
 		this.view.saveState();
 		this.refresh();
 		if (isInitialLoad) {
+			this.returnFocus = getFocussedElem();
+			focusElem(this.widgetElem);
 			this.view.requestLoadConfig();
 		}
 	}
@@ -83,6 +89,7 @@ class SettingsWidget {
 	 */
 	public close() {
 		if (this.currentRepo === null) return;
+		if (this.widgetElem.contains(document.activeElement)) restoreFocus(this.returnFocus);
 		this.currentRepo = null;
 		this.repo = null;
 		this.config = null;
@@ -153,14 +160,14 @@ class SettingsWidget {
 
 			let html = '<div class="settingsSection general"><h3>General</h3>' +
 				'<table>' +
-				'<tr><td class="left">Name:</td><td class="leftWithEllipsis" title="' + escapedRepoName + (this.repo.name === null ? ' (Default Name from the File System)' : '') + '">' + escapedRepoName + '</td><td class="btns right"><div id="editRepoName" title="Edit Name' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</div>' + (this.repo.name !== null ? ' <div id="deleteRepoName" title="Delete Name' + ELLIPSIS + '">' + SVG_ICONS.close + '</div>' : '') + '</td></tr>' +
-				'<tr><td class="left">Initial Branches:</td><td class="leftWithEllipsis" title="' + initialBranchesStr + ' (' + (initialBranchesLocallyConfigured ? 'Local' : 'Global') + ')">' + initialBranchesStr + '</td><td class="btns right"><div id="editInitialBranches" title="Edit Initial Branches' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</div>' + (initialBranchesLocallyConfigured ? ' <div id="clearInitialBranches" title="Clear Initial Branches' + ELLIPSIS + '">' + SVG_ICONS.close + '</div>' : '') + '</td></tr>' +
+				'<tr><td class="left">Name:</td><td class="leftWithEllipsis" title="' + escapedRepoName + (this.repo.name === null ? ' (Default Name from the File System)' : '') + '">' + escapedRepoName + '</td><td class="btns right"><button type="button" id="editRepoName" title="Edit Name' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</button>' + (this.repo.name !== null ? ' <button type="button" id="deleteRepoName" title="Delete Name' + ELLIPSIS + '">' + SVG_ICONS.close + '</button>' : '') + '</td></tr>' +
+				'<tr><td class="left">Initial Branches:</td><td class="leftWithEllipsis" title="' + initialBranchesStr + ' (' + (initialBranchesLocallyConfigured ? 'Local' : 'Global') + ')">' + initialBranchesStr + '</td><td class="btns right"><button type="button" id="editInitialBranches" title="Edit Initial Branches' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</button>' + (initialBranchesLocallyConfigured ? ' <button type="button" id="clearInitialBranches" title="Clear Initial Branches' + ELLIPSIS + '">' + SVG_ICONS.close + '</button>' : '') + '</td></tr>' +
 				'</table>' +
-				'<label id="settingsShowStashes"><input type="checkbox" id="settingsShowStashesCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show Stashes</label><br/>' +
-				'<label id="settingsShowTags"><input type="checkbox" id="settingsShowTagsCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show Tags</label><br/>' +
-				'<label id="settingsIncludeCommitsMentionedByReflogs"><input type="checkbox" id="settingsIncludeCommitsMentionedByReflogsCheckbox" tabindex="-1"><span class="customCheckbox"></span>Include commits only mentioned by reflogs</label><span class="settingsWidgetInfo" title="Only applies when showing all branches.">' + SVG_ICONS.info + '</span><br/>' +
-				'<label id="settingsOnlyFollowFirstParent"><input type="checkbox" id="settingsOnlyFollowFirstParentCheckbox" tabindex="-1"><span class="customCheckbox"></span>Only follow the first parent of commits</label><span class="settingsWidgetInfo" title="Instead of following all parents of commits, only follow the first parent when discovering the commits to load.">' + SVG_ICONS.info + '</span>' +
-				'<br/><label id="settingsShowAvatarsInGraph"><input type="checkbox" id="settingsShowAvatarsInGraphCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show commit avatars in the graph</label><span class="settingsWidgetInfo" title="Display the committer\'s avatar in the graph (in place of the commit dot) instead of next to the author name. Requires &quot;Fetch Avatars&quot; to be enabled.">' + SVG_ICONS.info + '</span>' +
+				'<label id="settingsShowStashes"><input type="checkbox" id="settingsShowStashesCheckbox"><span class="customCheckbox"></span>Show Stashes</label><br/>' +
+				'<label id="settingsShowTags"><input type="checkbox" id="settingsShowTagsCheckbox"><span class="customCheckbox"></span>Show Tags</label><br/>' +
+				'<label id="settingsIncludeCommitsMentionedByReflogs"><input type="checkbox" id="settingsIncludeCommitsMentionedByReflogsCheckbox"><span class="customCheckbox"></span>Include commits only mentioned by reflogs</label><span class="settingsWidgetInfo" role="img" title="Only applies when showing all branches.">' + SVG_ICONS.info + '</span><br/>' +
+				'<label id="settingsOnlyFollowFirstParent"><input type="checkbox" id="settingsOnlyFollowFirstParentCheckbox"><span class="customCheckbox"></span>Only follow the first parent of commits</label><span class="settingsWidgetInfo" role="img" title="Instead of following all parents of commits, only follow the first parent when discovering the commits to load.">' + SVG_ICONS.info + '</span>' +
+				'<br/><label id="settingsShowAvatarsInGraph"><input type="checkbox" id="settingsShowAvatarsInGraphCheckbox"><span class="customCheckbox"></span>Show commit avatars in the graph</label><span class="settingsWidgetInfo" role="img" title="Display the committer\'s avatar in the graph (in place of the commit dot) instead of next to the author name. Requires &quot;Fetch Avatars&quot; to be enabled.">' + SVG_ICONS.info + '</span>' +
 				'</div>';
 
 			let userNameSet = false, userEmailSet = false;
@@ -176,10 +183,10 @@ class SettingsWidget {
 						'<tr><td class="left">User Name:</td><td class="leftWithEllipsis" title="' + escapedUserName + (userNameSet ? ' (' + (userName.local !== null ? 'Local' : 'Global') + ')' : '') + '">' + escapedUserName + '</td></tr>' +
 						'<tr><td class="left">User Email:</td><td class="leftWithEllipsis" title="' + escapedUserEmail + (userEmailSet ? ' (' + (userEmail.local !== null ? 'Local' : 'Global') + ')' : '') + '">' + escapedUserEmail + '</td></tr>' +
 						'</table>' +
-						'<div class="settingsSectionButtons"><div id="editUserDetails" class="editBtn">' + SVG_ICONS.pencil + 'Edit</div><div id="removeUserDetails" class="removeBtn">' + SVG_ICONS.close + 'Remove</div></div>';
+						'<div class="settingsSectionButtons"><button type="button" id="editUserDetails" class="editBtn">' + SVG_ICONS.pencil + 'Edit</button><button type="button" id="removeUserDetails" class="removeBtn">' + SVG_ICONS.close + 'Remove</button></div>';
 				} else {
 					html += '<span>User Details (such as name and email) are used by Git to record the Author and Committer of commit objects.</span>' +
-						'<div class="settingsSectionButtons"><div id="editUserDetails" class="addBtn">' + SVG_ICONS.plus + 'Add User Details</div></div>';
+						'<div class="settingsSectionButtons"><button type="button" id="editUserDetails" class="addBtn">' + SVG_ICONS.plus + 'Add User Details</button></div>';
 				}
 				html += '</div>';
 
@@ -190,15 +197,15 @@ class SettingsWidget {
 						const hidden = hideRemotes.includes(remote.name);
 						const fetchUrl = escapeHtml(remote.url || 'Not Set'), pushUrl = escapeHtml(remote.pushUrl || remote.url || 'Not Set');
 						html += '<tr class="remote">' +
-							'<td class="left" rowspan="2"><span class="hideRemoteBtn" data-index="' + i + '" title="Click to ' + (hidden ? 'show' : 'hide') + ' branches of this remote.">' + (hidden ? SVG_ICONS.eyeClosed : SVG_ICONS.eyeOpen) + '</span>' + escapeHtml(remote.name) + '</td>' +
+							'<td class="left" rowspan="2"><button type="button" class="hideRemoteBtn" data-index="' + i + '" title="Click to ' + (hidden ? 'show' : 'hide') + ' branches of this remote.">' + (hidden ? SVG_ICONS.eyeClosed : SVG_ICONS.eyeOpen) + '</button>' + escapeHtml(remote.name) + '</td>' +
 							'<td class="leftWithEllipsis" title="Fetch URL: ' + fetchUrl + '">' + fetchUrl + '</td><td>Fetch</td>' +
-							'<td class="btns remoteBtns" rowspan="2" data-index="' + i + '"><div class="fetchRemote" title="Fetch from Remote' + ELLIPSIS + '">' + SVG_ICONS.download + '</div> <div class="pruneRemote" title="Prune Remote' + ELLIPSIS + '">' + SVG_ICONS.branch + '</div><br><div class="editRemote" title="Edit Remote' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</div> <div class="deleteRemote" title="Delete Remote' + ELLIPSIS + '">' + SVG_ICONS.close + '</div></td>' +
+							'<td class="btns remoteBtns" rowspan="2" data-index="' + i + '"><button type="button" class="fetchRemote" title="Fetch from Remote' + ELLIPSIS + '">' + SVG_ICONS.download + '</button> <button type="button" class="pruneRemote" title="Prune Remote' + ELLIPSIS + '">' + SVG_ICONS.branch + '</button><br><button type="button" class="editRemote" title="Edit Remote' + ELLIPSIS + '">' + SVG_ICONS.pencil + '</button> <button type="button" class="deleteRemote" title="Delete Remote' + ELLIPSIS + '">' + SVG_ICONS.close + '</button></td>' +
 							'</tr><tr><td class="leftWithEllipsis" title="Push URL: ' + pushUrl + '">' + pushUrl + '</td><td>Push</td></tr>';
 					});
 				} else {
 					html += '<tr><td colspan="4">There are no remotes configured for this repository.</td></tr>';
 				}
-				html += '</table><div class="settingsSectionButtons"><div id="settingsAddRemote" class="addBtn">' + SVG_ICONS.plus + 'Add Remote</div></div></div>';
+				html += '</table><div class="settingsSectionButtons"><button type="button" id="settingsAddRemote" class="addBtn">' + SVG_ICONS.plus + 'Add Remote</button></div></div>';
 			}
 
 			html += '<div class="settingsSection"><h3>Issue Linking</h3>';
@@ -206,10 +213,10 @@ class SettingsWidget {
 			if (issueLinkingConfig !== null) {
 				const escapedIssue = escapeHtml(issueLinkingConfig.issue), escapedUrl = escapeHtml(issueLinkingConfig.url);
 				html += '<table><tr><td class="left">Issue Regex:</td><td class="leftWithEllipsis" title="' + escapedIssue + '">' + escapedIssue + '</td></tr><tr><td class="left">Issue URL:</td><td class="leftWithEllipsis" title="' + escapedUrl + '">' + escapedUrl + '</td></tr></table>' +
-					'<div class="settingsSectionButtons"><div id="editIssueLinking" class="editBtn">' + SVG_ICONS.pencil + 'Edit</div><div id="removeIssueLinking" class="removeBtn">' + SVG_ICONS.close + 'Remove</div></div>';
+					'<div class="settingsSectionButtons"><button type="button" id="editIssueLinking" class="editBtn">' + SVG_ICONS.pencil + 'Edit</button><button type="button" id="removeIssueLinking" class="removeBtn">' + SVG_ICONS.close + 'Remove</button></div>';
 			} else {
 				html += '<span>Issue Linking converts issue numbers in commit &amp; tag messages into hyperlinks, that open the issue in your issue tracking system. If a branch\'s name contains an issue number, the issue can be viewed via the branch\'s context menu.</span>' +
-					'<div class="settingsSectionButtons"><div id="editIssueLinking" class="addBtn">' + SVG_ICONS.plus + 'Add Issue Linking</div></div>';
+					'<div class="settingsSectionButtons"><button type="button" id="editIssueLinking" class="addBtn">' + SVG_ICONS.plus + 'Add Issue Linking</button></div>';
 			}
 			html += '</div>';
 
@@ -232,20 +239,25 @@ class SettingsWidget {
 						'<tr><td class="left">Source Repo:</td><td class="leftWithEllipsis" title="' + source + '">' + source + '</td></tr>' +
 						'<tr><td class="left">Destination Repo:</td><td class="leftWithEllipsis" title="' + destination + '">' + destination + '</td></tr>' +
 						'<tr><td class="left">Destination Branch:</td><td class="leftWithEllipsis" title="' + destinationBranch + '">' + destinationBranch + '</td></tr></table>' +
-						'<div class="settingsSectionButtons"><div id="editPullRequestIntegration" class="editBtn">' + SVG_ICONS.pencil + 'Edit</div><div id="removePullRequestIntegration" class="removeBtn">' + SVG_ICONS.close + 'Remove</div></div>';
+						'<div class="settingsSectionButtons"><button type="button" id="editPullRequestIntegration" class="editBtn">' + SVG_ICONS.pencil + 'Edit</button><button type="button" id="removePullRequestIntegration" class="removeBtn">' + SVG_ICONS.close + 'Remove</button></div>';
 				} else {
 					html += '<span>Pull Request Creation automates the opening and pre-filling of a Pull Request form, directly from a branch\'s context menu.</span>' +
-						'<div class="settingsSectionButtons"><div id="editPullRequestIntegration" class="addBtn">' + SVG_ICONS.plus + 'Configure "Pull Request Creation" Integration</div></div>';
+						'<div class="settingsSectionButtons"><button type="button" id="editPullRequestIntegration" class="addBtn">' + SVG_ICONS.plus + 'Configure "Pull Request Creation" Integration</button></div>';
 				}
 				html += '</div>';
 			}
 
 			html += '<div class="settingsSection"><h3>Git Graph Configuration</h3><div class="settingsSectionButtons">' +
-				'<div id="openExtensionSettings">' + SVG_ICONS.gear + 'Open Git Graph Extension Settings</div><br/>' +
-				'<div id="exportRepositoryConfig">' + SVG_ICONS.package + 'Export Repository Configuration</div>' +
+				'<button type="button" id="openExtensionSettings">' + SVG_ICONS.gear + 'Open Git Graph Extension Settings</button><br/>' +
+				'<button type="button" id="exportRepositoryConfig">' + SVG_ICONS.package + 'Export Repository Configuration</button>' +
 				'</div></div>';
 
+			const focusSelector = getFocusSelector(this.contentsElem);
 			this.contentsElem.innerHTML = html;
+			if (focusSelector !== null) {
+				const elem = <HTMLElement | null>this.contentsElem.querySelector(focusSelector);
+				focusElem(elem !== null ? elem : this.widgetElem);
+			}
 
 			document.getElementById('editRepoName')!.addEventListener('click', () => {
 				if (this.currentRepo === null || this.repo === null) return;

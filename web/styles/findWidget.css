@@ -4,7 +4,9 @@
 	position:fixed;
 	top:calc(var(--controls-height, 36px) + 1px);
 	right:18px;
-	height:34px;
+	box-sizing:border-box;
+	height:35px;
+	max-width:calc(100vw - 36px);
 	padding:0 6px 0 8px;
 	z-index:21;
 	background-color:var(--gg-widget);
@@ -31,10 +33,10 @@
 	transform:none;
 }
 .findWidget.transition, #settingsWidget.transition{
-	transition:opacity .12s ease-out, transform .12s ease-out, visibility 0s .12s;
+	transition:opacity var(--gg-motion) ease-out, transform var(--gg-motion) ease-out, visibility 0s var(--gg-motion);
 }
 .findWidget.active.transition, #settingsWidget.active.transition{
-	transition:opacity .12s ease-out, transform .12s ease-out;
+	transition:opacity var(--gg-motion) ease-out, transform var(--gg-motion) ease-out;
 }
 
 .findWidget[data-error] #findInput{
@@ -57,9 +59,14 @@
 	white-space:normal;
 }
 
+.findField{
+	position:relative;
+	flex:0 1 216px;
+	min-width:90px;
+}
 #findInput{
 	box-sizing:border-box;
-	width:216px;
+	width:100%;
 	height:24px;
 	padding:0 50px 0 6px;
 	background-color:var(--gg-field);
@@ -80,7 +87,7 @@
 .findModifier{
 	box-sizing:border-box;
 	position:absolute;
-	top:7px;
+	top:2px;
 	height:20px;
 	width:20px;
 	border:1px solid transparent;
@@ -105,10 +112,10 @@
 	color:var(--vscode-inputOption-activeForeground, var(--gg-field-foreground));
 }
 #findCaseSensitive{
-	left:180px;
+	right:24px;
 }
 #findRegex{
-	left:202px;
+	right:2px;
 	font-size:12px;
 }
 
@@ -121,7 +128,17 @@
 	margin:0 4px 0 10px;
 	font-size:12px;
 }
+@media screen and (max-width: 480px) {
+	.findWidget, #settingsWidget{
+		right:4px;
+		max-width:calc(100vw - 8px);
+	}
+	#findPosition{
+		min-width:44px;
+	}
+}
 #findPrev, #findNext, #findOpenCdv, #findClose{
+	flex:none;
 	display:flex;
 	align-items:center;
 	justify-content:center;

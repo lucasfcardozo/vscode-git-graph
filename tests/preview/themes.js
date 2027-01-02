@@ -52,7 +52,7 @@ const THEMES = {
 		'menu-background': '#000000', 'menu-foreground': '#FFFFFF', 'menu-selectionBorder': '#F38518', 'menu-border': '#6FC3DF', 'menu-separatorBackground': '#6FC3DF',
 		'editorWidget-background': '#0C141F', 'editorWidget-border': '#6FC3DF', 'editorSuggestWidget-foreground': '#FFFFFF',
 		'input-background': '#000000', 'input-border': '#6FC3DF', 'input-foreground': '#FFFFFF', 'input-placeholderForeground': 'rgba(255,255,255,0.7)', 'inputOption-activeBorder': '#6FC3DF', 'inputOption-activeBackground': 'rgba(0,0,0,0)',
-		'button-foreground': '#FFFFFF', 'button-border': '#6FC3DF', 'button-secondaryForeground': '#FFFFFF',
+		'button-background': '#000000', 'button-foreground': '#FFFFFF', 'button-border': '#6FC3DF', 'button-secondaryForeground': '#FFFFFF',
 		'list-hoverBackground': 'rgba(255,255,255,0.1)', 'textLink-foreground': '#21A6FF', 'textLink-activeForeground': '#21A6FF', 'editor-findMatchHighlightBorder': '#F38518',
 		'gitDecoration-addedResourceForeground': '#A1E3AD', 'gitDecoration-modifiedResourceForeground': '#E2C08D', 'gitDecoration-deletedResourceForeground': '#C74E39'
 	},

@@ -26,6 +26,7 @@ class Dropdown {
 	private groupElems: { [id: string]: HTMLElement } = {};
 	private lastSelected: number = 0; // Only used when multipleAllowed === false
 	private dropdownVisible: boolean = false;
+	private activeOption: number = -1; // The option that is highlighted, and is selected when Enter is pressed
 	private lastClicked: number = 0;
 	private doubleClickTimeout: NodeJS.Timer | null = null;
 
@@ -62,9 +63,15 @@ class Dropdown {
 		this.filterInput = filter.appendChild(document.createElement('input'));
 		this.filterInput.className = 'dropdownFilterInput';
 		this.filterInput.placeholder = 'Filter ' + dropdownType + '...';
+		this.filterInput.setAttribute('aria-label', 'Filter ' + dropdownType);
+		this.filterInput.setAttribute('aria-controls', id + 'Options');
 
 		this.optionsElem = this.menuElem.appendChild(document.createElement('div'));
 		this.optionsElem.className = 'dropdownOptions';
+		this.optionsElem.id = id + 'Options';
+		this.optionsElem.setAttribute('role', 'listbox');
+		this.optionsElem.setAttribute('aria-label', dropdownType);
+		this.optionsElem.setAttribute('aria-multiselectable', multipleAllowed ? 'true' : 'false');
 
 		this.noResultsElem = this.menuElem.appendChild(document.createElement('div'));
 		this.noResultsElem.className = 'dropdownNoResults';
@@ -72,6 +79,10 @@ class Dropdown {
 
 		this.currentValueElem = this.elem.appendChild(document.createElement('div'));
 		this.currentValueElem.className = 'dropdownCurrentValue';
+		this.currentValueElem.tabIndex = 0;
+		this.currentValueElem.setAttribute('role', 'button');
+		this.currentValueElem.setAttribute('aria-haspopup', 'listbox');
+		this.currentValueElem.setAttribute('aria-expanded', 'false');
 
 		alterClass(this.elem, 'multi', multipleAllowed);
 		this.elem.appendChild(this.menuElem);
@@ -79,13 +90,11 @@ class Dropdown {
 		document.addEventListener('click', (e) => {
 			if (!e.target) return;
 			if (e.target === this.currentValueElem) {
-				this.dropdownVisible = !this.dropdownVisible;
 				if (this.dropdownVisible) {
-					this.filterInput.value = '';
-					this.filter();
+					this.close();
+				} else {
+					this.open();
 				}
-				this.elem.classList.toggle('dropdownOpen');
-				if (this.dropdownVisible) this.filterInput.focus();
 			} else if (this.dropdownVisible) {
 				if ((<HTMLElement>e.target).closest('.dropdown') !== this.elem) {
 					this.close();
@@ -98,7 +107,23 @@ class Dropdown {
 			}
 		}, true);
 		document.addEventListener('contextmenu', () => this.close(), true);
-		this.filterInput.addEventListener('keyup', () => this.filter());
+		this.filterInput.addEventListener('input', () => {
+			this.filter();
+			// Once something has been entered, the first match is selected by pressing Enter
+			this.setActiveOption(this.filterInput.value !== '' ? this.optionElems.findIndex((elem) => elem.style.display !== 'none') : -1);
+		});
+		this.currentValueElem.addEventListener('keydown', (e) => {
+			if (e.ctrlKey || e.metaKey || !['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+			if (!this.dropdownVisible) this.open();
+			handledEvent(e);
+		});
+		this.menuElem.addEventListener('keydown', (e) => this.onMenuKey(e));
+		this.optionsElem.addEventListener('mousemove', (e) => {
+			const option = <HTMLElement | null>(<HTMLElement>e.target).closest('.dropdownOption');
+			this.setActiveOption(option !== null ? parseInt(option.dataset.id!) : -1);
+		});
+		this.optionsElem.addEventListener('mouseleave', () => this.setActiveOption(-1));
+		this.optionsElem.addEventListener('mousedown', (e) => e.preventDefault()); // Keep the focus in the filter, so the arrow keys can still be used
 	}
 
 	/**
@@ -215,12 +240,71 @@ class Dropdown {
 	}
 
 	/**
+	 * Open the dropdown.
+	 */
+	private open() {
+		this.dropdownVisible = true;
+		this.filterInput.value = '';
+		this.setActiveOption(-1);
+		this.filter();
+		this.elem.classList.add('dropdownOpen');
+		this.currentValueElem.setAttribute('aria-expanded', 'true');
+		this.filterInput.focus();
+	}
+
+	/**
 	 * Close the dropdown.
 	 */
 	public close() {
+		if (!this.dropdownVisible) return;
+		if (this.menuElem.contains(document.activeElement)) this.currentValueElem.focus();
 		this.elem.classList.remove('dropdownOpen');
+		this.currentValueElem.setAttribute('aria-expanded', 'false');
 		this.dropdownVisible = false;
 		this.clearDoubleClickTimeout();
+	}
+
+	/**
+	 * Handle a key that was pressed while the dropdown is open.
+	 * @param e The keyboard event.
+	 */
+	private onMenuKey(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			if (e.ctrlKey || e.metaKey) return;
+			const options = this.optionElems.map((_, i) => i).filter((i) => this.optionElems[i].style.display !== 'none'), index = options.indexOf(this.activeOption);
+			if (options.length > 0) {
+				this.setActiveOption(e.key === 'ArrowDown' ? options[index < options.length - 1 ? index + 1 : 0] : options[index > 0 ? index - 1 : options.length - 1]);
+				this.optionElems[this.activeOption].scrollIntoView({ block: 'nearest' });
+			}
+			handledEvent(e);
+		} else if ((e.keyCode ? e.keyCode === 13 : e.key === 'Enter') && this.activeOption > -1) {
+			this.clearDoubleClickTimeout(); // Pressing Enter twice isn't a double click
+			if (!e.repeat) this.onOptionClick(this.activeOption);
+			this.clearDoubleClickTimeout();
+			handledEvent(e);
+		} else if (e.key === 'Escape') {
+			this.close();
+			handledEvent(e);
+		} else if (e.key === 'Tab') {
+			this.close(); // Returns the focus to the current value, so that the default behaviour continues from there
+		}
+	}
+
+	/**
+	 * Highlight an option of the dropdown.
+	 * @param option The index of the option, or -1 if no option should be highlighted.
+	 */
+	private setActiveOption(option: number) {
+		if (this.activeOption > -1 && this.activeOption < this.optionElems.length) {
+			this.optionElems[this.activeOption].classList.remove(CLASS_FOCUSSED);
+		}
+		this.activeOption = option < this.optionElems.length ? option : -1;
+		if (this.activeOption > -1) {
+			this.optionElems[this.activeOption].classList.add(CLASS_FOCUSSED);
+			this.filterInput.setAttribute('aria-activedescendant', this.optionElems[this.activeOption].id);
+		} else {
+			this.filterInput.removeAttribute('aria-activedescendant');
+		}
 	}
 
 	/**
@@ -234,6 +318,7 @@ class Dropdown {
 		// A single selected value is identified by its full path in the tooltip, so the dropdown doesn't need to be opened to know which one it is
 		this.currentValueElem.title = this.dropdownType + ': ' + (this.showInfo && selectedValues.length === 1 ? selectedValues[0] : curValueText);
 		this.currentValueElem.innerHTML = escapeHtml(curValueText);
+		this.currentValueElem.setAttribute('aria-label', this.currentValueElem.title);
 
 		let html = '', prevGroupId: string | null = null;
 		for (let i = 0; i < this.options.length; i++) {
@@ -247,7 +332,7 @@ class Dropdown {
 			prevGroupId = typeof group !== 'undefined' ? group.id : null;
 
 			const escapedName = escapeHtml(this.options[i].name);
-			html += '<div class="dropdownOption' + (this.optionsSelected[i] ? ' ' + CLASS_SELECTED : '') + (typeof group !== 'undefined' ? ' grouped' : '') + '" data-id="' + i + '" title="' + escapedName + '">' +
+			html += '<div class="dropdownOption' + (this.optionsSelected[i] ? ' ' + CLASS_SELECTED : '') + (typeof group !== 'undefined' ? ' grouped' : '') + '" role="option" aria-selected="' + this.optionsSelected[i] + '" id="' + this.optionsElem.id + i + '" data-id="' + i + '" title="' + escapedName + '">' +
 				(this.multipleAllowed && this.optionsSelected[i] ? '<div class="dropdownOptionMultiSelected">' + SVG_ICONS.check + '</div>' : '') +
 				escapedName + (typeof this.options[i].hint === 'string' && this.options[i].hint !== '' ? '<span class="dropdownOptionHint">' + escapeHtml(this.options[i].hint!) + '</span>' : '') +
 				(this.showInfo ? '<div class="dropdownOptionInfo" title="' + escapeHtml(this.options[i].value) + '">' + SVG_ICONS.info + '</div>' : '') +
@@ -276,6 +361,7 @@ class Dropdown {
 		this.currentValueElem.style.width = Math.max(Math.ceil(menuElemRect.width) + ((this.showInfo || this.multipleAllowed) && menuElemRect.height < 286 ? 0 : 12), 138) + 'px';
 		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:305px;'; // Max height for the dropdown (excluding its padding & border) is [filter (29px) + 11.5 * dropdown item (24px) = 305px]
 		if (this.dropdownVisible) this.filter();
+		this.setActiveOption(this.activeOption);
 	}
 
 	/**

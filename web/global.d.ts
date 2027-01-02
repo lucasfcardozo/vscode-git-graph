@@ -36,7 +36,8 @@ declare global {
 		loading: boolean;
 		scrollTop: {
 			summary: number,
-			fileView: number
+			fileView: number,
+			content?: number // Only used when the view is narrow (the summary is above the files, and they scroll together)
 		};
 		contextMenuOpen: {
 			summary: boolean,

@@ -72,7 +72,10 @@ const COLUMN_HIDDEN = -100;
 const COLUMN_AUTO = -101;
 
 const COLUMN_MIN_WIDTH = 40;
+const COLUMN_DEFAULT_WIDTHS = [0, 0, 128, 80, 128]; // Graph, Description, Author, Commit, Date (only used for the last three, including their padding)
 const COLUMN_LEFT_RIGHT_PADDING = 24;
+
+const SELECTOR_FILE_TREE_ROW = '.fileTreeFolder, .fileTreeFileRecord, .fileTreeRepo';
 
 const CLASS_ACTIVE = 'active';
 const CLASS_BRANCH_LABELS_ALIGNED_TO_GRAPH = 'branchLabelsAlignedToGraph';
@@ -553,6 +556,101 @@ function getCommitElems() {
 function handledEvent(event: Event) {
 	event.preventDefault();
 	event.stopPropagation();
+}
+
+
+/* Focus & Accessibility Helpers */
+
+/**
+ * Set whether a toggle button is active, in its styles and for assistive technologies.
+ * @param elem The button.
+ * @param active TRUE => The button is active, FALSE => The button isn't active.
+ */
+function setButtonActive(elem: HTMLElement, active: boolean) {
+	alterClass(elem, CLASS_ACTIVE, active);
+	elem.setAttribute('aria-pressed', active.toString());
+}
+
+/**
+ * Make an HTML Element the tab stop of its list: the only element of the list that is reached with the Tab key (the arrow keys move between the elements).
+ * @param current The current tab stop of the list (if there is one).
+ * @param elem The new tab stop.
+ */
+function setTabStop(current: HTMLElement | null, elem: HTMLElement) {
+	if (current !== null) current.tabIndex = -1;
+	elem.tabIndex = 0;
+}
+
+/**
+ * Make the links within an HTML Element reachable with the Tab key. This isn't required in the commit table, where they are reached with the arrow keys.
+ * @param elem The HTML Element containing the links.
+ */
+function makeLinksReachable(elem: HTMLElement) {
+	const links = <NodeListOf<HTMLElement>>elem.querySelectorAll('.' + CLASS_EXTERNAL_URL + ', .' + CLASS_INTERNAL_URL);
+	for (let i = 0; i < links.length; i++) {
+		links[i].tabIndex = 0;
+	}
+}
+
+let pendingFocus: HTMLElement | null = null; // The element to focus once the user returns to the Git Graph View
+
+/**
+ * Focus an HTML Element, without scrolling to it. The focus is never taken from another part of Visual Studio Code (e.g. the editor the
+ * user is typing in while the Git Graph View is refreshed). In that case, the element is focussed when the user returns to the Git Graph View.
+ * @param elem The HTML Element to focus.
+ */
+function focusElem(elem: HTMLElement) {
+	if (!elem.matches('a[href], button, input, [tabindex]')) elem.tabIndex = -1;
+	if (document.hasFocus()) {
+		pendingFocus = null;
+		elem.focus({ preventScroll: true });
+	} else {
+		pendingFocus = elem;
+	}
+}
+
+window.addEventListener('focus', () => {
+	const elem = pendingFocus;
+	pendingFocus = null;
+	if (elem !== null && (document.activeElement === null || document.activeElement === document.body)) restoreFocus(elem);
+});
+
+/**
+ * Get the HTML Element that has the focus (or will have it, once the user returns to the Git Graph View).
+ * @returns The HTML Element, or NULL if no specific element has the focus.
+ */
+function getFocussedElem() {
+	const elem = pendingFocus !== null ? pendingFocus : <HTMLElement | null>document.activeElement;
+	return elem !== document.body ? elem : null;
+}
+
+/**
+ * Return the focus to the HTML Element that had it before a menu, dialog or widget was opened.
+ * @param elem The HTML Element returned by `getFocussedElem` when it was opened.
+ */
+function restoreFocus(elem: HTMLElement | null) {
+	if (elem !== null && !document.body.contains(elem)) {
+		// The element was removed. If it was part of a commit, the commits have been rendered again since then.
+		elem = elem.closest('.commit, #cdvContent, #cdvControls') !== null ? document.querySelector('#commitTable tr[tabindex="0"]') : null;
+	}
+	if (elem === null) elem = document.getElementById('view');
+	if (elem !== null) focusElem(elem);
+}
+
+/**
+ * Get a CSS selector that identifies the HTML Element that has the focus, so that the same element can be focussed after its container has been rendered again.
+ * @param container The container that is about to be rendered again.
+ * @returns The CSS selector, or NULL if the focus isn't within the container.
+ */
+function getFocusSelector(container: HTMLElement) {
+	const elem = getFocussedElem();
+	if (elem === null || elem === container || !container.contains(elem)) return null;
+	if (elem.id !== '') return '#' + elem.id;
+
+	const getSelector = (elem: HTMLElement) => elem.tagName.toLowerCase() +
+		(elem.classList.length > 0 ? '.' + elem.classList[0] : '') +
+		Array.from(elem.attributes).filter((attr) => attr.name.startsWith('data-')).map((attr) => '[' + attr.name + '=' + JSON.stringify(attr.value) + ']').join('');
+	return getSelector(elem.parentElement!) + ' > ' + getSelector(elem);
 }
 
 

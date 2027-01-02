@@ -95,6 +95,7 @@ class Dialog {
 	private actioned: (() => void) | null = null;
 	private type: DialogType | null = null;
 	private customSelects: { [inputIndex: string]: CustomSelect } = {};
+	private returnFocus: HTMLElement | null = null; // The element that had the focus when the dialog was opened
 
 	private static readonly WHITESPACE_REGEXP = /\s/gu;
 
@@ -106,7 +107,7 @@ class Dialog {
 	 * @param target The target that the dialog was triggered on.
 	 */
 	public showConfirmation(message: string, actionName: string, actioned: () => void, target: DialogTarget | null) {
-		this.show(DialogType.Form, message, actionName, 'Cancel', () => {
+		this.show(DialogType.Form, message, '', actionName, 'Cancel', () => {
 			this.close();
 			actioned();
 		}, null, target);
@@ -122,7 +123,7 @@ class Dialog {
 	 * @param target The target that the dialog was triggered on.
 	 */
 	public showTwoButtons(message: string, buttonLabel1: string, buttonAction1: () => void, buttonLabel2: string, buttonAction2: () => void, target: DialogTarget | null) {
-		this.show(DialogType.Form, message, buttonLabel1, buttonLabel2, () => {
+		this.show(DialogType.Form, message, '', buttonLabel1, buttonLabel2, () => {
 			this.close();
 			buttonAction1();
 		}, () => {
@@ -207,25 +208,27 @@ class Dialog {
 		const infoColRequired = inputs.some((input) => input.type !== DialogInputType.Checkbox && input.type !== DialogInputType.Radio && input.info);
 		const inputRowsHtml = inputs.map((input, id) => {
 			let inputHtml;
+			const separateLabel = multiElement && !multiCheckbox; // The name of the input is displayed in its own column
+			const labelAttr = ' aria-labelledby="' + (separateLabel ? 'dialogLabel' + id : 'dialogMessage') + '"';
 			if (input.type === DialogInputType.Radio) {
-				inputHtml = '<td class="inputCol"' + (infoColRequired ? ' colspan="2"' : '') + '><span class="dialogFormRadio">' +
-					input.options.map((option, optionId) => '<label><input type="radio" name="dialogInput' + id + '" value="' + optionId + '"' + (option.value === input.default ? ' checked' : '') + ' tabindex="' + (id + 1) + '"/><span class="customRadio"></span>' + escapeHtml(option.name) + '</label>').join('<br>') +
+				inputHtml = '<td class="inputCol"' + (infoColRequired ? ' colspan="2"' : '') + '><span class="dialogFormRadio" role="radiogroup"' + labelAttr + '>' +
+					input.options.map((option, optionId) => '<label><input type="radio" name="dialogInput' + id + '" value="' + optionId + '"' + (option.value === input.default ? ' checked' : '') + '/><span class="customRadio"></span>' + escapeHtml(option.name) + '</label>').join('<br>') +
 					'</span></td>';
 			} else {
-				const infoHtml = input.info ? '<span class="dialogInfo" title="' + escapeHtml(input.info) + '">' + SVG_ICONS.info + '</span>' : '';
+				const infoHtml = input.info ? '<span class="dialogInfo" role="img" title="' + escapeHtml(input.info) + '">' + SVG_ICONS.info + '</span>' : '';
 				if (input.type === DialogInputType.Select) {
 					inputHtml = '<td class="inputCol"><div id="dialogFormSelect' + id + '"></div></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
 				} else if (input.type === DialogInputType.Checkbox) {
 					const descriptionHtml = input.description ? '<span class="dialogFormCheckboxDescription">' + escapeHtml(input.description) + '</span>' : '';
-					inputHtml = '<td class="inputCol"' + (infoColRequired ? ' colspan="2"' : '') + '><span class="dialogFormCheckbox"><label><input id="dialogInput' + id + '" type="checkbox"' + (input.value ? ' checked' : '') + ' tabindex="' + (id + 1) + '"/><span class="customCheckbox"></span>' + (multiElement && !multiCheckbox ? '' : input.name) + infoHtml + '</label></span>' + descriptionHtml + '</td>';
+					inputHtml = '<td class="inputCol"' + (infoColRequired ? ' colspan="2"' : '') + '><span class="dialogFormCheckbox"><label><input id="dialogInput' + id + '" type="checkbox"' + (input.value ? ' checked' : '') + (separateLabel ? labelAttr : '') + '/><span class="customCheckbox"></span>' + (separateLabel ? '' : input.name) + infoHtml + '</label></span>' + descriptionHtml + '</td>';
 				} else {
-					inputHtml = '<td class="inputCol"><input id="dialogInput' + id + '" type="text" value="' + escapeHtml(input.default) + '"' + (input.type === DialogInputType.Text && input.placeholder !== null ? ' placeholder="' + escapeHtml(input.placeholder) + '"' : '') + ' tabindex="' + (id + 1) + '"/></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
+					inputHtml = '<td class="inputCol"><input id="dialogInput' + id + '" type="text" value="' + escapeHtml(input.default) + '"' + (input.type === DialogInputType.Text && input.placeholder !== null ? ' placeholder="' + escapeHtml(input.placeholder) + '"' : '') + labelAttr + '/></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
 				}
 			}
-			return '<tr' + (input.type === DialogInputType.Radio ? ' class="mediumField"' : input.type !== DialogInputType.Checkbox ? ' class="largeField"' : '') + '>' + (multiElement && !multiCheckbox ? '<td>' + input.name + ': </td>' : '') + inputHtml + '</tr>';
+			return '<tr' + (input.type === DialogInputType.Radio ? ' class="mediumField"' : input.type !== DialogInputType.Checkbox ? ' class="largeField"' : '') + '>' + (separateLabel ? '<td id="dialogLabel' + id + '">' + input.name + ': </td>' : '') + inputHtml + '</tr>';
 		});
 
-		const html = message + (includeLineBreak ? '<br>' : '') +
+		const formHtml = (includeLineBreak ? '<br>' : '') +
 			'<table class="dialogForm ' + (multiElement ? multiCheckbox ? 'multiCheckbox' : 'multi' : 'single') + '">' +
 			inputRowsHtml.join('') +
 			'</table>';
@@ -251,7 +254,7 @@ class Dialog {
 			}
 		});
 
-		this.show(DialogType.Form, html, actionName, secondaryActionName, () => {
+		this.show(DialogType.Form, message, formHtml, actionName, secondaryActionName, () => {
 			if (areFormValuesInvalid()) return;
 			const values = getFormValues();
 			this.close();
@@ -266,7 +269,7 @@ class Dialog {
 		// Create custom select inputs
 		inputs.forEach((input, index) => {
 			if (input.type === DialogInputType.Select) {
-				this.customSelects[index.toString()] = new CustomSelect(input, 'dialogFormSelect' + index, index + 1, this.elem!);
+				this.customSelects[index.toString()] = new CustomSelect(input, 'dialogFormSelect' + index, multiElement ? 'dialogLabel' + index : 'dialogMessage', this.elem!);
 			}
 		});
 
@@ -309,10 +312,8 @@ class Dialog {
 			update();
 		});
 
-		if (inputs.length > 0 && (inputs[0].type === DialogInputType.Text || inputs[0].type === DialogInputType.TextRef)) {
-			// If the first input is a text field, set focus to it.
-			(<HTMLInputElement>document.getElementById('dialogInput0')).focus();
-		}
+		const firstInput = <HTMLElement | null>this.elem!.querySelector('.dialogForm input:not([type=radio]):not(:disabled), .dialogForm input[type=radio]:checked, .dialogForm .customSelectCurrent');
+		if (firstInput !== null) focusElem(firstInput);
 	}
 
 	/**
@@ -320,7 +321,7 @@ class Dialog {
 	 * @param html The HTML to display in the dialog.
 	 */
 	public showMessage(html: string) {
-		this.show(DialogType.Message, html, null, 'Close', null, null, null);
+		this.show(DialogType.Message, html, '', null, 'Close', null, null, null);
 	}
 
 	/**
@@ -331,7 +332,7 @@ class Dialog {
 	 * @param actioned An optional callback to be invoked when the primary action is triggered.
 	 */
 	public showError(message: string, reason: GG.ErrorInfo, actionName: string | null, actioned: (() => void) | null) {
-		this.show(DialogType.Message, '<span class="dialogAlert">' + SVG_ICONS.alert + 'Error: ' + message + '</span>' + (reason !== null ? '<span class="errorContent">' + escapeHtml(reason).split('\n').join('<br>') + '</span>' : ''), actionName, 'Dismiss', () => {
+		this.show(DialogType.Message, '<span class="dialogAlert">' + SVG_ICONS.alert + 'Error: ' + message + '</span>' + (reason !== null ? '<span class="errorContent">' + escapeHtml(reason).split('\n').join('<br>') + '</span>' : ''), '', actionName, 'Dismiss', () => {
 			this.close();
 			if (actioned !== null) actioned();
 		}, null, null);
@@ -342,30 +343,38 @@ class Dialog {
 	 * @param action A short name that identifies the action that is running.
 	 */
 	public showActionRunning(action: string) {
-		this.show(DialogType.ActionRunning, '<span class="actionRunning">' + SVG_ICONS.loading + action + ' ...</span>', null, 'Dismiss', null, null, null);
+		this.show(DialogType.ActionRunning, '<span class="actionRunning">' + SVG_ICONS.loading + action + ' ...</span>', '', null, 'Dismiss', null, null, null);
 	}
 
 	/**
 	 * Show a dialog in the Git Graph View.
 	 * @param type The type of dialog being shown.
-	 * @param html The HTML content for the dialog.
+	 * @param message The HTML of the message, which also names the dialog for assistive technologies.
+	 * @param formHtml The HTML of the form that is displayed below the message.
 	 * @param actionName The name of the primary (default) action.
 	 * @param secondaryActionName The name of the secondary action.
 	 * @param actioned A callback to be invoked when the primary (default) action is selected by the user.
 	 * @param secondaryActioned A callback to be invoked when the secondary action is selected by the user.
 	 * @param target The target that the dialog was triggered on.
 	 */
-	private show(type: DialogType, html: string, actionName: string | null, secondaryActionName: string, actioned: (() => void) | null, secondaryActioned: (() => void) | null, target: DialogTarget | null) {
+	private show(type: DialogType, message: string, formHtml: string, actionName: string | null, secondaryActionName: string, actioned: (() => void) | null, secondaryActioned: (() => void) | null, target: DialogTarget | null) {
 		closeDialogAndContextMenu();
 
+		this.returnFocus = getFocussedElem();
 		this.type = type;
 		this.target = target;
 		eventOverlay.create('dialogBacking' + (type !== DialogType.ActionRunning ? ' dim' : ''), null, null); // Most actions finish quickly, dimming the view would make it flicker
 
 		const dialog = document.createElement('div'), dialogContent = document.createElement('div');
 		dialog.className = 'dialog' + (type === DialogType.Message ? ' message' : '');
+		dialog.tabIndex = -1;
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-labelledby', 'dialogMessage');
 		dialogContent.className = 'dialogContent';
-		dialogContent.innerHTML = html + '<div class="dialogButtons">' + (actionName !== null ? '<div id="dialogAction" class="roundedBtn">' + actionName + '</div>' : '') + '<div id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</div></div>';
+		dialogContent.innerHTML = '<span id="dialogMessage">' + message + '</span>' + formHtml +
+			'<div class="dialogButtons"><button type="button" id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</button>' + (actionName !== null ? '<button type="button" id="dialogAction" class="roundedBtn">' + actionName + '</button>' : '') + '</div>';
+		makeLinksReachable(dialogContent);
 		dialog.appendChild(dialogContent);
 		this.elem = dialog;
 		document.body.appendChild(dialog);
@@ -385,12 +394,17 @@ class Dialog {
 		if (this.target !== null && this.target.type !== TargetType.Repo) {
 			alterClass(this.target.elem, CLASS_DIALOG_ACTIVE, true);
 		}
+
+		// Focus the default action, except while an action is running: the key press that started it could also dismiss the dialog
+		focusElem(type === DialogType.ActionRunning ? dialog : document.getElementById(actionName !== null ? 'dialogAction' : 'dialogSecondaryAction')!);
 	}
 
 	/**
 	 * Close the dialog (if one is currently open in the Git Graph View).
 	 */
 	public close() {
+		const wasOpen = this.elem !== null, returnFocus = this.returnFocus;
+		this.returnFocus = null;
 		eventOverlay.remove();
 		if (this.elem !== null) {
 			this.elem.remove();
@@ -402,6 +416,7 @@ class Dialog {
 		this.customSelects = {};
 		this.actioned = null;
 		this.type = null;
+		if (wasOpen) restoreFocus(returnFocus);
 	}
 
 	/**
@@ -412,10 +427,32 @@ class Dialog {
 	}
 
 	/**
-	 * Submit the primary action of the dialog.
+	 * Handle a key that was pressed while the dialog is open.
+	 * @param e The keyboard event.
+	 * @returns TRUE => The key was handled, FALSE => The key should have its default behaviour.
 	 */
-	public submit() {
-		if (this.actioned !== null) this.actioned();
+	public handleKey(e: KeyboardEvent) {
+		if (this.elem === null) return false;
+		const focussed = <HTMLElement | null>document.activeElement;
+
+		if (e.key === 'Escape') {
+			this.close();
+			return true;
+		} else if (e.keyCode ? e.keyCode === 13 : e.key === 'Enter') {
+			// Use keyCode === 13 to detect 'Enter' events if available (for compatibility with IME Keyboards used by Chinese / Japanese / Korean users)
+			if (e.repeat) return true; // The key press that submitted the previous dialog shouldn't submit this one too
+			if (focussed !== null && this.elem.contains(focussed) && focussed.matches('button, a')) return false; // Activates the button or link that has the focus
+			if (this.actioned !== null) this.actioned();
+			return true;
+		} else if (e.key === 'Tab') {
+			// Keep the focus within the dialog
+			const elems = <HTMLElement[]>Array.from(this.elem.querySelectorAll('input:not([type=radio]):not(:disabled), input[type=radio]:checked, button, [tabindex="0"]'));
+			const index = focussed !== null ? elems.indexOf(focussed) : -1;
+			if (e.shiftKey ? index > 0 : index > -1 && index < elems.length - 1) return false;
+			elems[e.shiftKey ? elems.length - 1 : 0].focus();
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -504,11 +541,11 @@ class CustomSelect {
 	 * Construct a new CustomSelect instance.
 	 * @param data The data configuring the CustomSelect input.
 	 * @param containerId The ID of the container to render the select input in.
-	 * @param tabIndex The tabIndex of the select input.
+	 * @param labelId The ID of the HTML Element that labels the select input.
 	 * @param dialogElem The HTML Element of the dialog that the CustomSelect is being rendered in.
 	 * @returns The CustomSelect instance.
 	 */
-	constructor(data: DialogSelectInput, containerId: string, tabIndex: number, dialogElem: HTMLElement) {
+	constructor(data: DialogSelectInput, containerId: string, labelId: string, dialogElem: HTMLElement) {
 		this.data = data;
 		this.selected = data.options.map(() => false);
 		this.open = false;
@@ -520,7 +557,11 @@ class CustomSelect {
 
 		const currentElem = document.createElement('div');
 		currentElem.className = 'customSelectCurrent';
-		currentElem.tabIndex = tabIndex;
+		currentElem.tabIndex = 0;
+		currentElem.setAttribute('role', 'combobox');
+		currentElem.setAttribute('aria-haspopup', 'listbox');
+		currentElem.setAttribute('aria-expanded', 'false');
+		currentElem.setAttribute('aria-labelledby', labelId);
 		this.currentElem = currentElem;
 		container.appendChild(currentElem);
 
@@ -555,6 +596,9 @@ class CustomSelect {
 				this.render(false);
 			} else if (this.open && (e.key === 'Enter' || e.key === 'Escape')) {
 				this.render(false);
+				handledEvent(e);
+			} else if (e.key === ' ' && (!this.open || !this.data.multiple)) {
+				this.render(!this.open);
 				handledEvent(e);
 			} else if (this.data.multiple) {
 				if (e.key === ' ' && this.focussed > -1) {
@@ -646,6 +690,20 @@ class CustomSelect {
 		this.lastSelected = index;
 		this.renderCurrentValue();
 		this.renderOptionsStates();
+		this.renderActiveOption();
+	}
+
+	/**
+	 * Let assistive technologies know which option the arrow keys are at (the select input itself keeps the focus).
+	 */
+	private renderActiveOption() {
+		if (this.elem === null || this.currentElem === null) return;
+		const index = this.data.multiple ? this.focussed : this.lastSelected;
+		if (this.open && index > -1) {
+			this.currentElem.setAttribute('aria-activedescendant', this.elem.id + 'Option' + index);
+		} else {
+			this.currentElem.removeAttribute('aria-activedescendant');
+		}
 	}
 
 	/**
@@ -661,6 +719,7 @@ class CustomSelect {
 				}
 			}
 			this.focussed = index;
+			this.renderActiveOption();
 			const newlyFocussedOption = this.getOptionElem(this.focussed);
 			if (newlyFocussedOption !== null) {
 				alterClass(newlyFocussedOption, CLASS_FOCUSSED, true);
@@ -688,9 +747,13 @@ class CustomSelect {
 				this.optionsElem.style.width = currentElemRect.width + 'px';
 				this.optionsElem.style.maxHeight = Math.max(document.body.clientHeight - currentElemRect.top - currentElemRect.height - 8, 50) + 'px';
 				this.optionsElem.className = 'customSelectOptions' + (this.data.multiple ? ' multiple' : '');
+				this.optionsElem.id = this.elem.id + 'Options';
+				this.optionsElem.setAttribute('role', 'listbox');
+				this.optionsElem.setAttribute('aria-multiselectable', this.data.multiple ? 'true' : 'false');
+				this.currentElem.setAttribute('aria-controls', this.optionsElem.id);
 				const icon = this.data.multiple ? '<div class="selectedIcon">' + SVG_ICONS.check + '</div>' : '';
 				this.optionsElem.innerHTML = this.data.options.map((option, index) =>
-					'<div class="customSelectOption" data-index="' + index + '">' + icon + escapeHtml(option.name) + '</div>'
+					'<div class="customSelectOption" role="option" id="' + this.elem!.id + 'Option' + index + '" data-index="' + index + '">' + icon + escapeHtml(option.name) + '</div>'
 				).join('');
 				addListenerToCollectionElems(this.optionsElem.children, 'mousemove', (e) => {
 					if (!e.target) return;
@@ -708,6 +771,8 @@ class CustomSelect {
 				this.setFocussed(-1);
 			}
 			alterClass(this.elem, 'open', open);
+			this.currentElem.setAttribute('aria-expanded', open.toString());
+			this.renderActiveOption();
 		}
 
 		if (open) {
@@ -734,6 +799,7 @@ class CustomSelect {
 			for (let i = 0; i < optionElems.length; i++) {
 				elemIndex = parseInt((<HTMLElement>optionElems[i]).dataset.index!);
 				alterClass(<HTMLElement>optionElems[i], CLASS_SELECTED, this.selected[elemIndex]);
+				optionElems[i].setAttribute('aria-selected', this.selected[elemIndex].toString());
 				alterClass(<HTMLElement>optionElems[i], CLASS_FOCUSSED, this.focussed === elemIndex);
 			}
 		}

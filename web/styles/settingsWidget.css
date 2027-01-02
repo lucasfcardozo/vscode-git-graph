@@ -6,6 +6,7 @@
 	top:calc(var(--controls-height, 36px) + 1px);
 	right:18px;
 	width:400px;
+	max-width:calc(100vw - 36px);
 	max-height:calc(100vh - var(--controls-height, 36px) - 16px);
 	z-index:31;
 	background-color:var(--gg-widget);
@@ -103,7 +104,7 @@
 	left:0;
 }
 
-.settingsSection > table td.btns div{
+.settingsSection > table td.btns button{
 	display:inline-block;
 	position:relative;
 	width:22px;
@@ -112,7 +113,7 @@
 	vertical-align:top;
 	cursor:pointer;
 }
-.settingsSection > table td.btns div:hover{
+.settingsSection > table td.btns button:hover{
 	background-color:var(--gg-toolbar-hover);
 }
 .settingsSection > table #editRepoName svg, .settingsSection > table #editInitialBranches svg, .settingsSection > table .editRemote svg{
@@ -133,7 +134,7 @@
 .settingsSectionButtons{
 	margin-top:8px;
 }
-.settingsSectionButtons > div{
+.settingsSectionButtons > button{
 	display:inline-block;
 	margin:0 6px 0 0;
 	padding:0 10px 0 2px;
@@ -145,10 +146,10 @@
 	line-height:22px;
 	cursor:pointer;
 }
-.settingsSectionButtons > div:hover{
+.settingsSectionButtons > button:hover{
 	background-color:var(--gg-button-secondary-hover);
 }
-.settingsSectionButtons > br + div{
+.settingsSectionButtons > br + button{
 	margin-top:6px;
 }
 
@@ -161,13 +162,13 @@
 	margin-right:6px;
 }
 
-.settingsSectionButtons > div svg{
+.settingsSectionButtons > button svg{
 	vertical-align:top;
 	width:14px !important;
 	height:14px !important;
 	margin:4px 5px;
 }
-.settingsSectionButtons > div.editBtn svg{
+.settingsSectionButtons > button.editBtn svg{
 	width:12px !important;
 	height:12px !important;
 	margin:5px 6px;
@@ -191,7 +192,7 @@
 	margin-top:2px;
 	margin-right:8px;
 	vertical-align:top;
-	animation:loadingIconAnimation 2s linear infinite;
+	animation:var(--gg-loading-animation);
 }
 
 #settingsClose{
@@ -215,7 +216,7 @@
 	height:16px !important;
 }
 
-.settingsSectionButtons > div:hover svg, .settingsSection .hideRemoteBtn:hover svg, .settingsSection > table td.btns div:hover svg, #settingsClose:hover{
+.settingsSectionButtons > button:hover svg, .settingsSection .hideRemoteBtn:hover svg, .settingsSection > table td.btns button:hover svg, #settingsClose:hover{
 	fill-opacity:1;
 }
 #settingsWidget.loading #settingsContent{

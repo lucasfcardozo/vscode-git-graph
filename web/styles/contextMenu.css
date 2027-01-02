@@ -30,11 +30,12 @@
 	border-radius:var(--gg-radius-s);
 }
 
-.contextMenu li.contextMenuItem:hover{
+/* The item that is highlighted has the focus (the mouse moves it too) */
+.contextMenu li.contextMenuItem:focus{
 	background-color:var(--vscode-menu-selectionBackground, var(--vscode-menu-background));
 	color:var(--vscode-menu-selectionForeground, var(--vscode-menu-foreground));
 }
-body.vscode-high-contrast .contextMenu li.contextMenuItem:hover{
+body.vscode-high-contrast .contextMenu li.contextMenuItem:focus{
 	outline:1px solid var(--vscode-menu-selectionBorder, transparent);
 	outline-offset:-1px;
 }
@@ -65,7 +66,7 @@ body.vscode-high-contrast .contextMenu li.contextMenuItem:hover{
 	opacity:0.8;
 }
 
-.contextMenu.checked li.contextMenuItem:hover .contextMenuItemCheck svg{
+.contextMenu.checked li.contextMenuItem:focus .contextMenuItemCheck svg{
 	fill:var(--vscode-menu-selectionForeground, var(--vscode-menu-foreground));
 	opacity:1;
 }
