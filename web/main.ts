@@ -853,7 +853,7 @@ class GitGraphView {
 
 		const colHeadersElem = document.getElementById('tableColHeaders');
 		const cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
-		const headerHeight = colHeadersElem !== null ? colHeadersElem.clientHeight + 1 : 0;
+		const headerHeight = colHeadersElem !== null ? colHeadersElem.clientHeight : 0;
 		const expandedCommit = this.isCdvDocked() ? null : this.expandedCommit;
 		const expandedCommitElem = expandedCommit !== null ? document.getElementById('cdv') : null;
 
@@ -884,7 +884,7 @@ class GitGraphView {
 
 		let html = '<tr id="tableColHeaders"><th id="tableHeaderGraphCol" class="tableColHeader" data-col="0">Graph</th><th class="tableColHeader" data-col="1">Description</th>' +
 			(colVisibility.author ? '<th class="tableColHeader authorCol" data-col="2">Author</th>' : '') +
-			(colVisibility.commit ? '<th class="tableColHeader" data-col="3">Commit</th>' : '') +
+			(colVisibility.commit ? '<th class="tableColHeader commitCol" data-col="3">Commit</th>' : '') +
 			(colVisibility.date ? '<th class="tableColHeader dateCol" data-col="4">Date</th>' : '') +
 			'</tr>';
 
@@ -936,7 +936,7 @@ class GitGraphView {
 				(commit.worktree !== undefined ? this.generateUncommittedChangesCellsHtml(commit, colVisibility) : (
 					(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
 					(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars && !this.config.showAvatarsInGraph ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
-					(colVisibility.commit ? '<td class="text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
+					(colVisibility.commit ? '<td class="commitCol text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
 					(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '')
 				)) +
 				'</tr>';
@@ -1004,7 +1004,7 @@ class GitGraphView {
 			const date = formatShortDate(commit.date);
 			elems[i].innerHTML = '<td></td><td><b>' + escapeHtml(commit.message) + '</b></td>' +
 				(colVisibility.author ? '<td class="authorCol text" title="* <>">*</td>' : '') +
-				(colVisibility.commit ? '<td class="text" title="*">*</td>' : '') +
+				(colVisibility.commit ? '<td class="commitCol text" title="*">*</td>' : '') +
 				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '');
 		}
 	}
@@ -1013,7 +1013,7 @@ class GitGraphView {
 		const date = formatShortDate(commit.date);
 		return '<td></td><td><span class="description"><b>' + escapeHtml(commit.message) + '</b></span></td>' +
 			(colVisibility.author ? '<td class="authorCol text" title="* <>">*</td>' : '') +
-			(colVisibility.commit ? '<td class="text" title="*">*</td>' : '') +
+			(colVisibility.commit ? '<td class="commitCol text" title="*">*</td>' : '') +
 			(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '');
 	}
 
@@ -1869,7 +1869,7 @@ class GitGraphView {
 			}
 
 			if (colWidth < Math.max(graphWidth, 64)) {
-				cols[0].style.padding = '6px ' + Math.floor((Math.max(graphWidth, 64) - (colWidth - COLUMN_LEFT_RIGHT_PADDING)) / 2) + 'px';
+				cols[0].style.paddingLeft = cols[0].style.paddingRight = Math.floor((Math.max(graphWidth, 64) - (colWidth - COLUMN_LEFT_RIGHT_PADDING)) / 2) + 'px';
 			}
 		}
 
@@ -2040,9 +2040,9 @@ class GitGraphView {
 		const elem = findCommitElemWithId(getCommitElems(), this.getCommitId(hash));
 		if (elem === null) return;
 
-		let elemTop = this.controlsElem.clientHeight + elem.offsetTop;
-		if (alwaysCenterCommit || elemTop - 8 < this.viewElem.scrollTop || elemTop + 32 - this.viewElem.clientHeight > this.viewElem.scrollTop) {
-			this.viewElem.scroll(0, this.controlsElem.clientHeight + elem.offsetTop + 12 - this.viewElem.clientHeight / 2);
+		const elemTop = this.controlsElem.clientHeight + elem.offsetTop, commitHeight = this.config.graph.grid.y;
+		if (alwaysCenterCommit || elemTop - this.getStickyHeight() - 8 < this.viewElem.scrollTop || elemTop + commitHeight + 8 - this.viewElem.clientHeight > this.viewElem.scrollTop) {
+			this.viewElem.scroll(0, elemTop + commitHeight / 2 - this.viewElem.clientHeight / 2);
 		}
 
 		if (flash && !elem.classList.contains('flash')) {
@@ -2051,6 +2051,14 @@ class GitGraphView {
 				elem.classList.remove('flash');
 			}, 850);
 		}
+	}
+
+	/**
+	 * Get the height of the controls and column headers, which cover the top of the view while it's scrolled.
+	 */
+	private getStickyHeight() {
+		const colHeadersElem = document.getElementById('tableColHeaders');
+		return this.controlsElem.clientHeight + (colHeadersElem !== null ? colHeadersElem.clientHeight : 0);
 	}
 
 	private loadMoreCommits() {
@@ -2710,25 +2718,26 @@ class GitGraphView {
 		if (!isDocked) this.renderGraph();
 
 		if (!refresh) {
+			const commitHeight = this.config.graph.grid.y, stickyHeight = this.getStickyHeight();
 			if (isDocked) {
 				let elemTop = this.controlsElem.clientHeight + expandedCommit.commitElem.offsetTop;
-				if (elemTop - 8 < this.viewElem.scrollTop) {
+				if (elemTop - stickyHeight - 8 < this.viewElem.scrollTop) {
 					// Commit is above what is visible on screen
-					this.viewElem.scroll(0, elemTop - 8);
-				} else if (elemTop - this.viewElem.clientHeight + 32 > this.viewElem.scrollTop) {
+					this.viewElem.scroll(0, elemTop - stickyHeight - 8);
+				} else if (elemTop - this.viewElem.clientHeight + commitHeight + 8 > this.viewElem.scrollTop) {
 					// Commit is below what is visible on screen
-					this.viewElem.scroll(0, elemTop - this.viewElem.clientHeight + 32);
+					this.viewElem.scroll(0, elemTop - this.viewElem.clientHeight + commitHeight + 8);
 				}
 			} else {
 				let elemTop = this.controlsElem.clientHeight + elem.offsetTop, cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
 				if (this.config.commitDetailsView.autoCenter) {
 					// Center Commit Detail View setting is enabled
-					// elemTop - commit height [24px] + (commit details view height + commit height [24px]) / 2 - (view height) / 2
-					this.viewElem.scroll(0, elemTop - 12 + (cdvHeight - this.viewElem.clientHeight) / 2);
-				} else if (elemTop - 32 < this.viewElem.scrollTop) {
+					// elemTop - commit height + (commit details view height + commit height) / 2 - (view height) / 2
+					this.viewElem.scroll(0, elemTop + (cdvHeight - commitHeight - this.viewElem.clientHeight) / 2);
+				} else if (elemTop - commitHeight - stickyHeight - 8 < this.viewElem.scrollTop) {
 					// Commit Detail View is opening above what is visible on screen
-					// elemTop - commit height [24px] - desired gap from top [8px] < view scroll offset
-					this.viewElem.scroll(0, elemTop - 32);
+					// elemTop - commit height - controls & column headers height - desired gap from top [8px] < view scroll offset
+					this.viewElem.scroll(0, elemTop - commitHeight - stickyHeight - 8);
 				} else if (elemTop + cdvHeight - this.viewElem.clientHeight + 8 > this.viewElem.scrollTop) {
 					// Commit Detail View is opening below what is visible on screen
 					// elemTop + commit details view height + desired gap from bottom [8px] - view height > view scroll offset

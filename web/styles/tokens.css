@@ -5,6 +5,8 @@ body{
 	--gg-border-strong:var(--vscode-widget-border, rgba(128,128,128,0.5));
 	--gg-overlay-border:var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,0.5)));
 
+	--gg-muted:var(--vscode-descriptionForeground, var(--vscode-editor-foreground));
+
 	--gg-fill:rgba(128,128,128,0.15);
 	--gg-divider:rgba(128,128,128,0.45);
 	--gg-hover:var(--vscode-list-hoverBackground, rgba(128,128,128,0.15));

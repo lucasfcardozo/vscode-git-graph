@@ -24,7 +24,7 @@ import { DataSource } from '../src/dataSource';
 import { ExtensionState } from '../src/extensionState';
 import { Logger } from '../src/logger';
 import { GitFileStatus, PullRequestProvider, RepoDropdownOrder } from '../src/types';
-import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, isUncommitted, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, uncommittedWorktreePath, viewDiff, viewDiffWithRef, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from '../src/utils';
+import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getContrastingTextColour, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, isUncommitted, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, uncommittedWorktreePath, viewDiff, viewDiffWithRef, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from '../src/utils';
 import { EventEmitter } from '../src/utils/event';
 
 import { mockRepoState } from './helpers/utils';
@@ -408,6 +408,27 @@ describe('abbrevText', () => {
 
 		// Assert
 		expect(abbrev).toBe('1234567890123456789012345678901234567890123456789');
+	});
+});
+
+describe('getContrastingTextColour', () => {
+	it('Should return black for light colours', () => {
+		expect(getContrastingTextColour('#ffffff')).toBe('#000000');
+		expect(getContrastingTextColour('#3191FF')).toBe('#000000');
+		expect(getContrastingTextColour('rgb(255, 204, 0)')).toBe('#000000');
+	});
+
+	it('Should return white for dark colours', () => {
+		expect(getContrastingTextColour('#000000')).toBe('#ffffff');
+		expect(getContrastingTextColour('#6f24d6')).toBe('#ffffff');
+		expect(getContrastingTextColour('rgb(0,0,128)')).toBe('#ffffff');
+	});
+
+	it('Should support all formats of the git-graph-plus.graph.colours Extension Setting', () => {
+		expect(getContrastingTextColour(' #ffffff00 ')).toBe('#000000');
+		expect(getContrastingTextColour('#000000ff')).toBe('#ffffff');
+		expect(getContrastingTextColour(' rgba (255,255,255) ')).toBe('#000000');
+		expect(getContrastingTextColour('rgb(999,999,999)')).toBe('#000000');
 	});
 });
 

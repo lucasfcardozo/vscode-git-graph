@@ -233,24 +233,42 @@ code{
 	overflow:hidden;
 }
 #commitTable td{
-	line-height:24px;
-	padding:0 4px;
+	line-height:26px;
+	padding:0 2px 0 6px;
+}
+#commitTable td:last-child{
+	padding-right:6px;
+}
+#commitTable td.text{
+	color:var(--gg-muted);
+	font-size:12px;
+}
+#commitTable td.commitCol{
+	font-family:var(--vscode-editor-font-family);
 }
 #commitTable th{
 	position:sticky;
-	top:var(--controls-height, 42px);
+	top:var(--controls-height, 36px);
 	z-index:3;
 	box-shadow:inset 0 -1px 0 0 var(--gg-border);
 	line-height:18px;
-	padding:6px 12px;
+	padding:3px 18px 3px 6px;
 	background-color:var(--vscode-editor-background);
+	color:var(--gg-muted);
+	font-size:11px;
+	font-weight:400;
+	text-align:left;
+}
+#commitTable th:first-child{
+	padding:3px 12px;
+	text-align:center;
 }
 #commitTable tr.commit td{
 	cursor:pointer;
 }
 
 #commitTable tr.commit.current span.description .text{
-	font-weight:bold;
+	font-weight:600;
 }
 
 #commitTable tr.commit span.description{
@@ -267,8 +285,11 @@ code{
 	flex-grow:1;
 }
 
-#commitTable tr.commit.mute td.text, #commitTable tr.commit.mute span.description .text{
+#commitTable tr.commit.mute span.description .text{
 	opacity:0.5;
+}
+#commitTable tr.commit.mute td.text{
+	opacity:0.7;
 }
 
 #commitTable.fixedLayout table{
@@ -314,7 +335,10 @@ code{
 }
 .resizeCol.left{
 	left:0;
-	border-left:1px solid var(--gg-border);
+	border-left:1px solid transparent;
+}
+#tableColHeaders:hover .resizeCol.left, body.vscode-high-contrast .resizeCol.left{
+	border-left-color:var(--gg-border-strong);
 }
 .resizeCol.right{
 	right:0;
@@ -656,7 +680,7 @@ svg.openFolderIcon, svg.closedFolderIcon, svg.fileIcon{
 	border-radius:50%;
 	object-fit:cover;
 	vertical-align:top;
-	margin-top:3px;
+	margin-top:4px;
 	margin-right:4px;
 }
 
@@ -671,7 +695,7 @@ svg.openFolderIcon, svg.closedFolderIcon, svg.fileIcon{
 	border-radius:50%;
 	margin-right:5px;
 	vertical-align:top;
-	margin-top:7px;
+	margin-top:8px;
 	cursor:help;
 }
 #commitTable tr.commit:hover, #commitTable tr.commit.contextMenuActive, #commitTable tr.commit.findCurrentCommit:hover, #commitTable tr.commit.graphVertexActive, #commitTable tr.commit.dialogActive{
@@ -679,6 +703,9 @@ svg.openFolderIcon, svg.closedFolderIcon, svg.fileIcon{
 }
 #commitTable tr.commit.commitDetailsOpen, #commitTable tr.commit.commitDetailsOpen:hover, #commitTable tr.commit.commitDetailsOpen.contextMenuActive, #commitTable tr.commit.commitDetailsOpen.dialogActive, #commitTable tr.commit.commitDetailsOpen.graphVertexActive{
 	background-color:var(--gg-selected);
+}
+#commitTable tr.commit.commitDetailsOpen{
+	box-shadow:inset 2px 0 0 var(--git-graph-color);
 }
 
 #commitTable tr.commit.findCurrentCommit {
@@ -714,47 +741,69 @@ body.vscode-high-contrast #commitTable tr.commit.findCurrentCommit{
 
 .gitRef{
 	display:inline-block;
+	position:relative;
+	isolation:isolate;
 	height:18px;
 	line-height:18px;
-	margin-top:2px;
+	margin-top:4px;
 	margin-right:5px;
-	background-color:var(--gg-fill);
 	border-radius:var(--gg-radius-s);
-	border:1px solid var(--gg-border-strong);
+	outline:1px solid var(--vscode-contrastBorder, transparent);
+	outline-offset:-1px;
 	vertical-align:top;
 	font-size:12px;
 	cursor:default;
 	overflow:hidden;
 }
-.gitRef.active{
-	border-color:var(--git-graph-color);
-}
-.gitRef.active .gitRefName{
-	font-weight:bold;
+.gitRef:before{
+	content:"";
+	position:absolute;
+	top:0;
+	left:0;
+	right:0;
+	bottom:0;
+	z-index:-1;
+	background-color:var(--git-graph-color);
+	opacity:0.2;
 }
 .gitRef > svg{
-	background-color:var(--git-graph-color);
-	fill:var(--vscode-editor-background);
-	width:16px;
-	height:16px;
-	padding:1px 3px;
+	fill:var(--git-graph-color);
+	width:13px;
+	height:14px;
+	padding:2px 0 2px 5px;
 	vertical-align:top;
+}
+.gitRef.active{
+	color:var(--git-graph-color-text);
+	font-weight:600;
+}
+.gitRef.active:before{
+	opacity:1;
+}
+.gitRef.active > svg{
+	fill:currentColor;
+}
+.gitRef.tag:before{
+	box-sizing:border-box;
+	background-color:transparent;
+	border:1px solid var(--gg-divider);
+	border-radius:var(--gg-radius-s);
+	opacity:1;
+}
+.gitRef.tag > svg{
+	fill:var(--gg-muted);
 }
 
 .gitRefName, .gitRefHeadRemote, .gitRefWorktree{
 	display:inline-block;
 	height:18px;
 	line-height:18px;
-	padding:0 7px 0 5px;
+	padding:0 6px 0 4px;
 }
-.gitRefHeadRemote{
+.gitRefHeadRemote, .gitRefWorktree{
+	padding-left:6px;
 	border-left:1px solid var(--gg-divider);
-	font-style:italic;
-}
-.gitRefWorktree{
-	background-color:var(--git-graph-color);
-	color:var(--vscode-editor-background);
-	font-weight:bold;
+	font-weight:400;
 }
 .gitRefWorktree svg{
 	width:12px;
@@ -809,10 +858,9 @@ body.tagLabelsRightAligned .gitRef.tag{
 	position:sticky;
 	top:0;
 	z-index:6;
-	padding:4px 10px;
+	padding:5px 8px 5px 10px;
 	border-bottom:1px solid var(--gg-border);
-	line-height:32px;
-	font-weight:700;
+	line-height:26px;
 	font-size:13px;
 	-webkit-user-select:none;
 	user-select:none;
@@ -822,6 +870,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 	display:flex;
 	flex-wrap:wrap;
 	align-items:center;
+	gap:4px 6px;
 	min-width:0;
 	flex:1;
 }
@@ -829,19 +878,20 @@ body.tagLabelsRightAligned .gitRef.tag{
 	display:flex;
 	align-items:center;
 	flex-shrink:0;
-	gap:4px;
+	gap:2px;
 	margin-left:auto;
-	padding-left:10px;
-	border-left:1px solid var(--gg-border);
 }
 
 #repoControl, #branchControl, #showRemoteBranchesControl{
 	display:inline-block;
 	white-space:nowrap;
-	margin:0 10px 0 0;
 }
-#repoDropdown, #branchDropdown{
-	margin-left:3px;
+#showRemoteBranchesControl{
+	margin-left:6px;
+	color:var(--gg-muted);
+}
+#showRemoteBranchesControl:hover{
+	color:var(--vscode-editor-foreground);
 }
 #showRemoteBranchesControl > .customCheckbox{
 	margin-right:6px;
@@ -883,29 +933,13 @@ body.tagLabelsRightAligned .gitRef.tag{
 	cursor:default;
 }
 #findBtn svg, #terminalBtn svg, #settingsBtn svg, #fetchBtn svg, #refreshBtn svg{
+	width:16px !important;
+	height:16px !important;
 	fill:var(--vscode-editor-foreground);
 	opacity:0.8;
-	stroke:var(--vscode-editor-foreground);
-	stroke-opacity:0.5;
-	stroke-width:0;
-}
-#findBtn svg, #terminalBtn svg{
-	stroke-width:0.5px;
 }
 #findBtn:hover svg, #terminalBtn:hover svg, #settingsBtn:hover svg, #fetchBtn:hover svg, #refreshBtn:hover svg{
 	opacity:1;
-	stroke-width:0.5px;
-}
-#findBtn:hover svg, #terminalBtn:hover svg{
-	stroke-width:1px;
-}
-#findBtn svg, #terminalBtn svg, #settingsBtn svg, #fetchBtn svg{
-	width:18px !important;
-	height:18px !important;
-}
-#refreshBtn svg{
-	width:16px !important;
-	height:16px !important;
 }
 #refreshBtn.refreshing svg{
 	width:13.5px !important;
@@ -914,7 +948,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 }
 
 @media screen and (max-width: 600px) {
-	#repoControl .unselectable, #branchControl .unselectable, #showRemoteBranchesControl .unselectable{
+	#showRemoteBranchesControl .unselectable{
 		display:none;
 	}
 	#showRemoteBranchesControl > .customCheckbox{

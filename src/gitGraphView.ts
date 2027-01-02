@@ -9,7 +9,7 @@ import { Logger } from './logger';
 import { RepoFileWatcher } from './repoFileWatcher';
 import { RepoManager } from './repoManager';
 import { ErrorInfo, GitConfigLocation, GitGraphViewInitialState, GitPushBranchMode, GitRepoSet, LoadGitGraphViewTo, RequestMessage, ResponseMessage, TabIconColourTheme } from './types';
-import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
+import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getContrastingTextColour, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
 import { Disposable, toDisposable } from './utils/disposable';
 
 /**
@@ -765,7 +765,7 @@ export class GitGraphView extends Disposable {
 		let body, numRepos = Object.keys(initialState.repos).length, colorVars = '', colorParams = '';
 		for (let i = 0; i < initialState.config.graph.colours.length; i++) {
 			colorVars += '--git-graph-color' + i + ':' + initialState.config.graph.colours[i] + '; ';
-			colorParams += '[data-color="' + i + '"]{--git-graph-color:var(--git-graph-color' + i + ');} ';
+			colorParams += '[data-color="' + i + '"]{--git-graph-color:var(--git-graph-color' + i + '); --git-graph-color-text:' + getContrastingTextColour(initialState.config.graph.colours[i]) + ';} ';
 		}
 
 		if (this.dataSource.isGitExecutableUnknown()) {
@@ -778,9 +778,9 @@ export class GitGraphView extends Disposable {
 			<div id="view" tabindex="-1">
 				<div id="controls">
 					<div id="controlsLeft">
-						<span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>
-						<span id="branchControl"><span class="unselectable">Branches: </span><div id="branchDropdown" class="dropdown"></div></span>
-						<label id="showRemoteBranchesControl"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span><span class="unselectable">Show Remote Branches</span></label>
+						<span id="repoControl"><div id="repoDropdown" class="dropdown"></div></span>
+						<span id="branchControl"><div id="branchDropdown" class="dropdown"></div></span>
+						<label id="showRemoteBranchesControl" title="Show Remote Branches"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span><span class="unselectable">Show Remote Branches</span></label>
 					</div>
 					<div id="controlsRight">
 						<div id="findBtn" title="Find"></div>

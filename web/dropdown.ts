@@ -31,6 +31,7 @@ class Dropdown {
 
 	private readonly elem: HTMLElement;
 	private readonly currentValueElem: HTMLDivElement;
+	private readonly dropdownType: string;
 	private readonly menuElem: HTMLDivElement;
 	private readonly optionsElem: HTMLDivElement;
 	private readonly noResultsElem: HTMLDivElement;
@@ -48,6 +49,7 @@ class Dropdown {
 	constructor(id: string, showInfo: boolean, multipleAllowed: boolean, dropdownType: string, changeCallback: (values: string[]) => void) {
 		this.showInfo = showInfo;
 		this.multipleAllowed = multipleAllowed;
+		this.dropdownType = dropdownType;
 		this.changeCallback = changeCallback;
 		this.elem = document.getElementById(id)!;
 
@@ -230,7 +232,7 @@ class Dropdown {
 		const curValueText = formatCommaSeparatedList(this.getSelectedOptions(true));
 		const selectedValues = this.getSelectedOptions(false);
 		// A single selected value is identified by its full path in the tooltip, so the dropdown doesn't need to be opened to know which one it is
-		this.currentValueElem.title = this.showInfo && selectedValues.length === 1 ? selectedValues[0] : curValueText;
+		this.currentValueElem.title = this.dropdownType + ': ' + (this.showInfo && selectedValues.length === 1 ? selectedValues[0] : curValueText);
 		this.currentValueElem.innerHTML = escapeHtml(curValueText);
 
 		let html = '', prevGroupId: string | null = null;

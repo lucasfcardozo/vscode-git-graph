@@ -1713,7 +1713,7 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['#0085d9', '#d9008f', '#00d90a', '#d98500', '#a300d9', '#ff0000', '#00d9cc', '#e138e8', '#85d900', '#dc5b23', '#6f24d6', '#ffcc00']);
+				expect(value).toStrictEqual(['#3191ff', '#d16e8f', '#3c9e40', '#a65706', '#9455d3', '#477493', '#c74a49', '#b38c15', '#226dc9', '#378139', '#c83b86', '#8388e0']);
 			});
 
 			it('Should return the default value when the configuration value is invalid (an empty array)', () => {
@@ -1725,7 +1725,7 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['#0085d9', '#d9008f', '#00d90a', '#d98500', '#a300d9', '#ff0000', '#00d9cc', '#e138e8', '#85d900', '#dc5b23', '#6f24d6', '#ffcc00']);
+				expect(value).toStrictEqual(['#3191ff', '#d16e8f', '#3c9e40', '#a65706', '#9455d3', '#477493', '#c74a49', '#b38c15', '#226dc9', '#378139', '#c83b86', '#8388e0']);
 			});
 
 			it('Should return the default value when the configuration value is unknown', () => {
@@ -1734,7 +1734,7 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['#0085d9', '#d9008f', '#00d90a', '#d98500', '#a300d9', '#ff0000', '#00d9cc', '#e138e8', '#85d900', '#dc5b23', '#6f24d6', '#ffcc00']);
+				expect(value).toStrictEqual(['#3191ff', '#d16e8f', '#3c9e40', '#a65706', '#9455d3', '#477493', '#c74a49', '#b38c15', '#226dc9', '#378139', '#c83b86', '#8388e0']);
 			});
 		});
 

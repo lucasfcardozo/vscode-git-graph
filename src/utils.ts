@@ -156,6 +156,23 @@ export function abbrevText(text: string, toChars: number) {
 }
 
 /**
+ * Get the text colour (black or white) that has the highest contrast when it is displayed on a background colour.
+ * @param colour The background colour, in a format supported by the `git-graph-plus.graph.colours` Extension Setting (HEX or RGB). Any opacity is ignored.
+ * @returns The text colour.
+ */
+export function getContrastingTextColour(colour: string) {
+	const components = colour.includes('#')
+		? colour.match(/[0-9a-fA-F]{2}/g)!.map((component) => parseInt(component, 16))
+		: colour.match(/\d+/g)!.map((component) => parseInt(component));
+	const [r, g, b] = components.slice(0, 3).map((component) => {
+		const value = Math.min(component, 255) / 255;
+		return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+	});
+	// The WCAG contrast ratio of black text is higher than white text when the relative luminance of the background is above 0.179
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
+}
+
+/**
  * Get the relative time difference between the current time and a Unix timestamp.
  * @param unixTimestamp The Unix timestamp.
  * @returns The relative time difference (e.g. 12 minutes ago).

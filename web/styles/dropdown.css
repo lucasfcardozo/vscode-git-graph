@@ -3,8 +3,6 @@
 	position:relative;
 	font-size:13px;
 	vertical-align:top;
-	margin-top:3px;
-	font-weight:normal;
 	text-align:left;
 }
 .dropdown.loaded{
