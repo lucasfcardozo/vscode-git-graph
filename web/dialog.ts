@@ -331,7 +331,7 @@ class Dialog {
 	 * @param actioned An optional callback to be invoked when the primary action is triggered.
 	 */
 	public showError(message: string, reason: GG.ErrorInfo, actionName: string | null, actioned: (() => void) | null) {
-		this.show(DialogType.Message, '<span class="dialogAlert">' + SVG_ICONS.alert + 'Error: ' + message + '</span>' + (reason !== null ? '<br><span class="messageContent errorContent">' + escapeHtml(reason).split('\n').join('<br>') + '</span>' : ''), actionName, 'Dismiss', () => {
+		this.show(DialogType.Message, '<span class="dialogAlert">' + SVG_ICONS.alert + 'Error: ' + message + '</span>' + (reason !== null ? '<span class="errorContent">' + escapeHtml(reason).split('\n').join('<br>') + '</span>' : ''), actionName, 'Dismiss', () => {
 			this.close();
 			if (actioned !== null) actioned();
 		}, null, null);
@@ -360,19 +360,19 @@ class Dialog {
 
 		this.type = type;
 		this.target = target;
-		eventOverlay.create('dialogBacking', null, null);
+		eventOverlay.create('dialogBacking' + (type !== DialogType.ActionRunning ? ' dim' : ''), null, null); // Most actions finish quickly, dimming the view would make it flicker
 
 		const dialog = document.createElement('div'), dialogContent = document.createElement('div');
-		dialog.className = 'dialog';
+		dialog.className = 'dialog' + (type === DialogType.Message ? ' message' : '');
 		dialogContent.className = 'dialogContent';
-		dialogContent.innerHTML = html + '<br>' + (actionName !== null ? '<div id="dialogAction" class="roundedBtn">' + actionName + '</div>' : '') + '<div id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</div>';
+		dialogContent.innerHTML = html + '<div class="dialogButtons">' + (actionName !== null ? '<div id="dialogAction" class="roundedBtn">' + actionName + '</div>' : '') + '<div id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</div></div>';
 		dialog.appendChild(dialogContent);
 		this.elem = dialog;
 		document.body.appendChild(dialog);
 
 		let docHeight = document.body.clientHeight, dialogHeight = dialog.clientHeight + 2;
 		if (type !== DialogType.Form && dialogHeight > 0.8 * docHeight) {
-			dialogContent.style.height = Math.round(0.8 * docHeight - 22) + 'px';
+			dialogContent.style.height = Math.round(0.8 * docHeight - 2) + 'px';
 			dialogHeight = Math.round(0.8 * docHeight);
 		}
 		dialog.style.top = Math.max(Math.round((docHeight - dialogHeight) / 2), 10) + 'px';
@@ -683,10 +683,10 @@ class CustomSelect {
 				}
 				this.optionsElem = document.createElement('div');
 				const currentElemRect = this.currentElem.getBoundingClientRect(), dialogElemRect = this.dialogElem.getBoundingClientRect();
-				this.optionsElem.style.top = (currentElemRect.top - dialogElemRect.top + currentElemRect.height - 2) + 'px';
+				this.optionsElem.style.top = (currentElemRect.top - dialogElemRect.top + currentElemRect.height + 3) + 'px';
 				this.optionsElem.style.left = (currentElemRect.left - dialogElemRect.left - 1) + 'px';
 				this.optionsElem.style.width = currentElemRect.width + 'px';
-				this.optionsElem.style.maxHeight = Math.max(document.body.clientHeight - currentElemRect.top - currentElemRect.height - 2, 50) + 'px';
+				this.optionsElem.style.maxHeight = Math.max(document.body.clientHeight - currentElemRect.top - currentElemRect.height - 8, 50) + 'px';
 				this.optionsElem.className = 'customSelectOptions' + (this.data.multiple ? ' multiple' : '');
 				const icon = this.data.multiple ? '<div class="selectedIcon">' + SVG_ICONS.check + '</div>' : '';
 				this.optionsElem.innerHTML = this.data.options.map((option, index) =>

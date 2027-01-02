@@ -155,7 +155,7 @@ class GitGraphView {
 		findBtn.innerHTML = SVG_ICONS.search;
 		findBtn.addEventListener('click', () => this.findWidget.show(true));
 		settingsBtn.innerHTML = SVG_ICONS.gear;
-		settingsBtn.addEventListener('click', () => this.settingsWidget.show(this.currentRepo));
+		settingsBtn.addEventListener('click', () => this.settingsWidget.isVisible() ? this.settingsWidget.close() : this.settingsWidget.show(this.currentRepo));
 		terminalBtn.innerHTML = SVG_ICONS.terminal;
 		terminalBtn.addEventListener('click', () => {
 			runAction({
@@ -1037,15 +1037,14 @@ class GitGraphView {
 			multiline: true,
 			urls: true
 		});
-		dialog.showMessage(
-			'Tag <b><i>' + escapeHtml(tagName) + '</i></b><br><span class="messageContent">' +
-			'<b>Object: </b>' + escapeHtml(details.hash) + '<br>' +
-			'<b>Commit: </b>' + escapeHtml(commitHash) + '<br>' +
-			'<b>Tagger: </b>' + escapeHtml(details.taggerName) + ' &lt;<a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(details.taggerEmail) + '" tabindex="-1">' + escapeHtml(details.taggerEmail) + '</a>&gt;' + (details.signature !== null ? generateSignatureHtml(details.signature) : '') + '<br>' +
-			'<b>Date: </b>' + formatLongDate(details.taggerDate) + '<br><br>' +
-			textFormatter.format(details.message) +
-			'</span>'
-		);
+		const message = textFormatter.format(details.message.trim());
+		dialog.showMessage('<div class="cdvSubject">Tag ' + escapeHtml(tagName) + '</div>' + (message !== '' ? '<div class="cdvBody">' + message + '</div>' : '') + generateCdvFieldsHtml([
+			{ name: 'Tagger', html: generatePersonHtml(details.taggerName, details.taggerEmail) },
+			{ name: 'Date', html: generateDateHtml(details.taggerDate) },
+			{ name: 'Commit', html: this.generateCdvHashHtml(commitHash, false) },
+			{ name: 'Tag Object', html: this.generateCdvHashHtml(details.hash, false) + (details.signature !== null ? generateSignatureHtml(details.signature) : '') }
+		], null));
+		makeHashesCopyable();
 	}
 
 	public renderRepoDropdownOptions(repo?: string) {
@@ -2725,10 +2724,7 @@ class GitGraphView {
 			this.renderCdvExternalDiffBtn();
 			this.makeCdvDividerDraggable();
 
-			addListenerToClass('cdvCopyHash', 'click', (e) => {
-				if (e.target === null) return;
-				sendMessage({ command: 'copyToClipboard', type: 'Commit Hash', data: (<HTMLElement>(<Element>e.target).closest('.cdvCopyHash')).dataset.hash! });
-			});
+			makeHashesCopyable();
 
 			observeElemScroll('cdvSummary', expandedCommit.scrollTop.summary, (scrollTop) => {
 				if (this.expandedCommit === null) return;
@@ -2811,16 +2807,13 @@ class GitGraphView {
 		const subject = subjectEnd > -1 ? message.substring(0, subjectEnd) : message;
 		const body = subjectEnd > -1 ? message.substring(subjectEnd).replace(/^\s*\n/, '') : '';
 
-		const getPersonHtml = (name: string, email: string) => escapeHtml(name) + (email !== '' ? ' <a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(email) + '" tabindex="-1">' + escapeHtml(email) + '</a>' : '');
-		const getDateHtml = (date: number) => '<span title="' + formatLongDate(date) + '">' + formatShortDate(date).formatted + '</span>';
-
 		const sameDate = commitDetails.authorDate === commitDetails.committerDate;
 		const sameCommitter = commitDetails.author === commitDetails.committer && commitDetails.authorEmail === commitDetails.committerEmail;
-		const fields = [{ name: 'Author', html: getPersonHtml(commitDetails.author, commitDetails.authorEmail) }];
-		if (!sameDate) fields.push({ name: 'Author Date', html: getDateHtml(commitDetails.authorDate) });
-		if (!sameCommitter) fields.push({ name: 'Committer', html: getPersonHtml(commitDetails.committer, commitDetails.committerEmail) });
+		const fields = [{ name: 'Author', html: generatePersonHtml(commitDetails.author, commitDetails.authorEmail) }];
+		if (!sameDate) fields.push({ name: 'Author Date', html: generateDateHtml(commitDetails.authorDate) });
+		if (!sameCommitter) fields.push({ name: 'Committer', html: generatePersonHtml(commitDetails.committer, commitDetails.committerEmail) });
 		fields.push(
-			{ name: sameDate ? 'Date' : 'Committer Date', html: getDateHtml(commitDetails.committerDate) },
+			{ name: sameDate ? 'Date' : 'Committer Date', html: generateDateHtml(commitDetails.committerDate) },
 			{ name: 'Commit', html: this.generateCdvHashHtml(commitDetails.hash, false) + (commitDetails.signature !== null ? generateSignatureHtml(commitDetails.signature) : '') },
 			this.getCdvParentsField(commitDetails.parents)
 		);
@@ -4245,6 +4238,24 @@ interface CdvField {
 function generateCdvFieldsHtml(fields: ReadonlyArray<CdvField>, avatar: string | null) {
 	return '<div class="cdvInfo"><dl class="cdvFields">' + fields.map((field) => '<dt>' + field.name + '</dt><dd>' + field.html + '</dd>').join('') + '</dl>' +
 		(avatar !== null ? '<img class="cdvAvatar" src="' + avatar + '" alt="">' : '') + '</div>';
+}
+
+function generatePersonHtml(name: string, email: string) {
+	return escapeHtml(name) + (email !== '' ? ' <a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(email) + '" tabindex="-1">' + escapeHtml(email) + '</a>' : '');
+}
+
+function generateDateHtml(unixTimestamp: number) {
+	return '<span title="' + formatLongDate(unixTimestamp) + '">' + formatShortDate(unixTimestamp).formatted + '</span>';
+}
+
+/**
+ * Copy the full hash when the button next to an abbreviated hash is clicked. This can be called again when more hashes are rendered.
+ */
+function makeHashesCopyable() {
+	const elems = <NodeListOf<HTMLElement>>document.querySelectorAll('.cdvCopyHash');
+	for (let i = 0; i < elems.length; i++) {
+		elems[i].onclick = () => sendMessage({ command: 'copyToClipboard', type: 'Commit Hash', data: elems[i].dataset.hash! });
+	}
 }
 
 function generateSignatureHtml(signature: GG.GitSignature) {

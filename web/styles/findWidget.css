@@ -1,128 +1,146 @@
 .findWidget{
-	display:block;
+	display:flex;
+	align-items:center;
 	position:fixed;
-	top:-42px;
-	right:28px;
+	top:calc(var(--controls-height, 36px) + 1px);
+	right:18px;
 	height:34px;
-	padding:0 10px;
+	padding:0 6px 0 8px;
 	z-index:21;
-	background-color:var(--vscode-editorWidget-background);
+	background-color:var(--gg-widget);
 	border:1px solid var(--gg-overlay-border);
 	border-top:0;
 	border-radius:0 0 var(--gg-radius-m) var(--gg-radius-m);
-	line-height:34px;
+	box-shadow:var(--gg-shadow);
 	font-size:13px;
-	color:var(--vscode-editorSuggestWidget-foreground);
-	fill:var(--vscode-editorSuggestWidget-foreground);
-	fill-opacity:0.7;
+	color:var(--gg-widget-foreground);
+	fill:var(--gg-widget-foreground);
+	fill-opacity:0.8;
 	white-space:nowrap;
 }
-.findWidget.active{
-	top:0;
-	box-shadow:var(--gg-shadow);
+
+/* The widgets fade in below the controls. They are hidden (instead of only being transparent) when they are closed, so that they can't be focussed. */
+.findWidget, #settingsWidget{
+	visibility:hidden;
+	opacity:0;
+	transform:translateY(-6px);
 }
-.findWidget.transition{
-	transition:top .2s linear;
+.findWidget.active, #settingsWidget.active{
+	visibility:visible;
+	opacity:1;
+	transform:none;
 }
-.findWidget[data-error] #findInput, .findWidget[data-error]:after{
-	outline:1px solid var(--vscode-inputValidation-errorBorder) !important;
+.findWidget.transition, #settingsWidget.transition{
+	transition:opacity .12s ease-out, transform .12s ease-out, visibility 0s .12s;
+}
+.findWidget.active.transition, #settingsWidget.active.transition{
+	transition:opacity .12s ease-out, transform .12s ease-out;
+}
+
+.findWidget[data-error] #findInput{
+	border-color:var(--vscode-inputValidation-errorBorder);
 }
 .findWidget[data-error]:after{
 	content:attr(data-error);
-	position:relative;
-	display:block;
-	top:-5px;
-	left:0;
-	width:201px;
-	padding:5px;
+	position:absolute;
+	box-sizing:border-box;
+	top:29px;
+	left:8px;
+	width:216px;
+	padding:5px 7px;
 	font-size:12px;
 	line-height:16px;
 	background-color:var(--vscode-inputValidation-errorBackground);
-	outline-offset:-1px !important;
+	border:1px solid var(--vscode-inputValidation-errorBorder);
+	border-radius:0 0 var(--gg-radius-s) var(--gg-radius-s);
+	color:var(--vscode-inputValidation-errorForeground, var(--gg-widget-foreground));
 	white-space:normal;
 }
 
 #findInput{
-	display:inline-block;
-	vertical-align:top;
-	margin-top:4px;
-	padding:5px 47px 5px 5px;
-	border:0;
-	height:16px;
-	width:159px;
-	background-color:var(--vscode-input-background);
-	color:var(--vscode-input-foreground);
+	box-sizing:border-box;
+	width:216px;
+	height:24px;
+	padding:0 50px 0 6px;
+	background-color:var(--gg-field);
+	border:1px solid var(--gg-field-border);
+	border-radius:var(--gg-radius-s);
+	color:var(--gg-field-foreground);
+	font-family:var(--vscode-font-family);
 	font-size:13px;
-	outline-offset:-1px !important;
+	outline:none;
 }
 #findInput:focus{
-	outline:1px solid var(--vscode-focusBorder);
+	border-color:var(--vscode-focusBorder);
 }
 #findInput::placeholder{
 	color:var(--vscode-input-placeholderForeground);
 }
 
 .findModifier{
-	display:block;
+	box-sizing:border-box;
 	position:absolute;
 	top:7px;
 	height:20px;
 	width:20px;
-	line-height:20px;
+	border:1px solid transparent;
+	border-radius:var(--gg-radius-s);
+	line-height:18px;
 	font-size:11px;
 	cursor:pointer;
 	-webkit-user-select:none;
 	user-select:none;
 	text-align:center;
-	color:var(--vscode-input-foreground);
-	opacity:0.7;
+	color:var(--gg-field-foreground);
+}
+#findOpenCdv{
+	border:1px solid transparent;
+}
+.findModifier:hover{
+	background-color:var(--gg-toolbar-hover);
 }
 .findModifier.active, #findOpenCdv.active{
-	outline:1px solid var(--vscode-inputOption-activeBorder);
-	outline-offset:-1px;
-	background-color:var(--vscode-inputOption-activeBackground);
-}
-.findModifier:hover, .findModifier.active{
-	opacity:1;
+	border-color:var(--vscode-inputOption-activeBorder, transparent);
+	background-color:var(--vscode-inputOption-activeBackground, var(--gg-toolbar-active));
+	color:var(--vscode-inputOption-activeForeground, var(--gg-field-foreground));
 }
 #findCaseSensitive{
-	left:176px;
+	left:180px;
 }
 #findRegex{
-	left:198px;
+	left:202px;
 	font-size:12px;
 }
 
 #findPosition, #findPrev, #findNext, #findOpenCdv, #findClose{
-	display:inline-block;
 	-webkit-user-select:none;
 	user-select:none;
 }
 #findPosition{
-	min-width:75px;
-	margin-left:10px;
+	min-width:64px;
+	margin:0 4px 0 10px;
+	font-size:12px;
 }
 #findPrev, #findNext, #findOpenCdv, #findClose{
-	position:relative;
-	width:20px;
-	height:20px;
-	vertical-align:top;
-	margin:7px 0 0 6px;
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	box-sizing:border-box;
+	width:22px;
+	height:22px;
+	margin-left:2px;
+	border-radius:var(--gg-radius-m);
 	cursor:pointer;
 }
-#findPrev svg, #findNext svg, #findOpenCdv svg{
-	position:absolute;
-	left:3px;
-	top:3px;
-}
 #findClose svg{
-	position:absolute;
-	left:2px;
-	top:2px;
 	width:16px !important;
 	height:16px !important;
 }
-#findPrev:hover, #findNext:hover, #findOpenCdv:hover, #findOpenCdv.active, #findClose:hover{
+#findPrev:not(.disabled):hover, #findNext:not(.disabled):hover, #findOpenCdv:not(.active):hover, #findClose:hover{
+	background-color:var(--gg-toolbar-hover);
+	fill-opacity:1;
+}
+#findOpenCdv.active{
 	fill-opacity:1;
 }
 #findPrev.disabled, #findNext.disabled{

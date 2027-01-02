@@ -271,10 +271,10 @@ class Dropdown {
 		this.noResultsElem.style.display = 'none';
 		this.menuElem.style.cssText = 'opacity:0; display:block;';
 		// Width must be at least 138px for the filter element.
-		// Don't need to add 12px if showing (info icons or multi checkboxes) and the scrollbar isn't needed. The scrollbar isn't needed if: menuElem height + filter input (25px) < 297px
+		// Don't need to add 12px if showing (info icons or multi checkboxes) and the scrollbar isn't needed. The scrollbar isn't needed if: menuElem height + filter input (29px) < 315px
 		const menuElemRect = this.menuElem.getBoundingClientRect();
-		this.currentValueElem.style.width = Math.max(Math.ceil(menuElemRect.width) + ((this.showInfo || this.multipleAllowed) && menuElemRect.height < 272 ? 0 : 12), 138) + 'px';
-		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:297px;'; // Max height for the dropdown is [filter (31px) + 9.5 * dropdown item (28px) = 297px]
+		this.currentValueElem.style.width = Math.max(Math.ceil(menuElemRect.width) + ((this.showInfo || this.multipleAllowed) && menuElemRect.height < 286 ? 0 : 12), 138) + 'px';
+		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:305px;'; // Max height for the dropdown (excluding its padding & border) is [filter (29px) + 11.5 * dropdown item (24px) = 305px]
 		if (this.dropdownVisible) this.filter();
 	}
 

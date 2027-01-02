@@ -138,6 +138,17 @@ const OPEN_SCENE = {
 	docked: () => trigger(description(1), 'click'),
 	menu: () => trigger(description(4), 'contextmenu'),
 	dialog: () => { trigger(description(1), 'contextmenu'); selectAction('Add Tag'); },
+	select: () => {
+		trigger(description(1), 'contextmenu');
+		selectAction('Add Tag');
+		trigger(document.querySelector('.customSelectCurrent'), 'click');
+	},
+	tag: () => window.postMessage({
+		command: 'tagDetails', tagName: 'v2.4.1', commitHash: mockHash(10), error: null,
+		details: { hash: mockHash(99), taggerName: AUTHORS[2][0], taggerEmail: AUTHORS[2][1], taggerDate: NOW - 80 * HOUR, message: 'Hotfix 2.4.1\n\nCloses idle connections on shutdown.', signature: { key: '4AEE18F83AFDEB23', signer: AUTHORS[2][0], status: 'G' } }
+	}, '*'),
+	confirm: () => { trigger(description(4), 'contextmenu'); selectAction('Rebase current branch'); },
+	running: () => trigger(document.getElementById('fetchBtn'), 'click'),
 	error: () => window.postMessage({ command: 'dropCommit', error: 'error: could not apply a6fbe80... test: cover burst traffic\nThis message is an example.' }, '*'),
 	dropdown: () => trigger(document.querySelector('#branchDropdown .dropdownCurrentValue'), 'click'),
 	find: () => trigger(document.getElementById('findBtn'), 'click'),

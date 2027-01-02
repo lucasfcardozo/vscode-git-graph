@@ -1,131 +1,99 @@
 #settingsWidget{
-	display:block;
+	display:flex;
+	flex-direction:column;
+	box-sizing:border-box;
 	position:fixed;
-	top:-158px;
-	right:28px;
+	top:calc(var(--controls-height, 36px) + 1px);
+	right:18px;
 	width:400px;
-	min-height:146px;
-	padding:0 10px 4px 10px;
+	max-height:calc(100vh - var(--controls-height, 36px) - 16px);
 	z-index:31;
-	background-color:var(--vscode-editorWidget-background);
+	background-color:var(--gg-widget);
 	border:1px solid var(--gg-overlay-border);
 	border-top:0;
 	border-radius:0 0 var(--gg-radius-m) var(--gg-radius-m);
-	line-height:17px;
+	box-shadow:var(--gg-shadow);
+	line-height:18px;
 	font-size:13px;
-	color:var(--vscode-editorSuggestWidget-foreground);
-	fill:var(--vscode-editorSuggestWidget-foreground);
-	fill-opacity:0.7;
+	color:var(--gg-widget-foreground);
+	fill:var(--gg-widget-foreground);
+	fill-opacity:0.8;
 	-webkit-user-select:none;
 	user-select:none;
-	overflow-x:hidden;
-	overflow-y:auto;
-	max-height:90vh;
-}
-#settingsWidget.active{
-	top:0;
-	box-shadow:var(--gg-shadow);
-}
-#settingsWidget.transition{
-	transition:top .2s linear;
 }
 
 #settingsWidget h2{
-	margin:8px 10px;
-	padding:0;
-	font-size:16px;
-	line-height:24px;
-	text-align:center;
+	flex:none;
+	margin:0;
+	padding:10px 48px 10px 16px;
+	font-size:14px;
+	line-height:20px;
+	font-weight:600;
+}
+#settingsContent{
+	overflow-x:hidden;
+	overflow-y:auto;
+	min-height:96px;
 }
 
 .settingsSection{
 	position:relative;
-	padding:6px;
+	padding:12px 16px 14px 16px;
+	border-top:1px solid var(--gg-border);
 }
-.settingsSection.centered{
-	text-align:center;
-}
-.settingsSection.general{
-	padding-left:11px;
-	padding-right:11px;
-}
-
 .settingsSection h3{
-	position:relative;
-	margin:5px 0;
+	margin:0 0 6px 0;
 	padding:0;
-	font-size:15px;
-	line-height:20px;
-	text-align:center;
+	color:var(--gg-muted);
+	font-size:12px;
+	line-height:18px;
+	font-weight:600;
 }
 
 .settingsSection > table{
 	width:100%;
 	border-collapse:collapse;
 }
-
-.settingsSection:before, .settingsSection > table tr.lineAbove td:before, .settingsSection > table tr.lineBelow td:after, .settingsSection .settingsSectionButtons.lineAbove:before{
-	content:'';
-	position:absolute;
-	display:block;
-	left:0;
-	right:0;
-	height:1px;
-	background-color:var(--vscode-editorSuggestWidget-foreground);
-	opacity:0.3;
-}
-.settingsSection:before, .settingsSection > table tr.lineAbove td:before, .settingsSection .settingsSectionButtons.lineAbove:before{
-	top:0;
-}
-.settingsSection > table tr.lineBelow td:after{
-	bottom:0;
-}
-.settingsSection > table tr.lineAbove td:before, .settingsSection > table tr.lineBelow td:after, .settingsSection .settingsSectionButtons.lineAbove:before{
-	opacity:0.15;
-}
-
 .settingsSection > table th, .settingsSection > table td{
 	position:relative;
-	text-align:center;
+	text-align:left;
 	white-space:nowrap;
+	padding:2px 12px 2px 0;
+}
+.settingsSection > table th:last-child, .settingsSection > table td:last-child{
+	padding-right:0;
 }
 .settingsSection > table th{
-	font-weight:bold;
-	padding:3px 5px;
-}
-.settingsSection > table td{
-	padding:0 5px 3px 5px;
-}
-.settingsSection > table tr.lineAbove td{
-	padding-top:3px;
-}
-.settingsSection > table td.left{
-	text-align:left;
+	color:var(--gg-muted);
+	font-size:12px;
+	font-weight:400;
 }
 .settingsSection > table td.leftWithEllipsis{
 	width:100%;
 	max-width:0;
 	overflow:hidden;
 	text-overflow:ellipsis;
-	text-align:left;
 }
 .settingsSection > table td.right{
 	text-align:right;
 }
+.settingsSection > table tr.remote td{
+	padding-top:6px;
+}
+.settingsSection > table tr.remote:not(:nth-child(2)) td{
+	border-top:1px solid var(--gg-border);
+}
 
 .settingsSection.general > table{
-	margin-bottom:4px;
-}
-.settingsSection.general > table td{
-	padding:5px !important;
+	margin-bottom:6px;
 }
 
 .settingsSection .hideRemoteBtn{
 	position:relative;
 	display:inline-block;
-	width:13px;
-	height:13px;
-	margin-right:5px;
+	width:14px;
+	height:14px;
+	margin-right:6px;
 	vertical-align:middle;
 	cursor:pointer;
 }
@@ -138,80 +106,77 @@
 .settingsSection > table td.btns div{
 	display:inline-block;
 	position:relative;
-	width:17px;
-	height:17px;
+	width:22px;
+	height:22px;
+	border-radius:var(--gg-radius-m);
 	vertical-align:top;
 	cursor:pointer;
 }
-.settingsSection > table td.btns.remoteBtns div{
-	vertical-align:middle;
+.settingsSection > table td.btns div:hover{
+	background-color:var(--gg-toolbar-hover);
 }
 .settingsSection > table #editRepoName svg, .settingsSection > table #editInitialBranches svg, .settingsSection > table .editRemote svg{
 	position:absolute;
-	left:1.5px;
-	top:1.5px;
+	left:4px;
+	top:4px;
 	width:14px !important;
 	height:14px !important;
 }
 .settingsSection > table #deleteRepoName svg, .settingsSection > table #clearInitialBranches svg, .settingsSection > table .deleteRemote svg, .settingsSection > table .fetchRemote svg, .settingsSection > table .pruneRemote svg{
 	position:absolute;
-	left:0.5px;
-	top:0.5px;
+	left:3px;
+	top:3px;
 	width:16px !important;
 	height:16px !important;
 }
 
 .settingsSectionButtons{
-	position:relative;
-	width:100%;
-	padding:2px 0;
-	text-align:center;
+	margin-top:8px;
 }
-
 .settingsSectionButtons > div{
 	display:inline-block;
-	line-height:24px;
+	margin:0 6px 0 0;
+	padding:0 10px 0 2px;
+	border:1px solid var(--gg-button-secondary-border);
+	border-radius:var(--gg-radius-s);
+	background-color:var(--gg-button-secondary);
+	color:var(--gg-button-secondary-foreground);
+	fill:var(--gg-button-secondary-foreground);
+	line-height:22px;
 	cursor:pointer;
-	padding-right:6px;
+}
+.settingsSectionButtons > div:hover{
+	background-color:var(--gg-button-secondary-hover);
+}
+.settingsSectionButtons > br + div{
+	margin-top:6px;
 }
 
 .settingsSection label{
 	display:inline-block;
-	margin:4px 0;
+	margin:3px 0;
 	cursor:pointer;
 }
-
 .settingsSection .customCheckbox{
 	margin-right:6px;
 }
 
-.settingsSection label > input[type=checkbox]:checked ~ .customCheckbox:after{
-	border-color:var(--gg-field-foreground);
-}
-
-.settingsSectionButtons > div.editBtn svg{
-	vertical-align:top;
-	margin:6px;
-	width:12px !important;
-	height:12px !important;
-}
-.settingsSectionButtons > div.addBtn svg, .settingsSectionButtons > div.removeBtn svg, #openExtensionSettings svg, #exportRepositoryConfig svg{
+.settingsSectionButtons > div svg{
 	vertical-align:top;
 	width:14px !important;
 	height:14px !important;
-	margin:5px;
+	margin:4px 5px;
 }
-#openExtensionSettings svg, #exportRepositoryConfig svg{
-	margin-top:6px;
-}
-#exportRepositoryConfig svg{
-	margin-right:7px;
+.settingsSectionButtons > div.editBtn svg{
+	width:12px !important;
+	height:12px !important;
+	margin:5px 6px;
 }
 
 #settingsLoading{
 	display:none;
 	position:absolute;
-	top:0;
+	top:50%;
 	left:0;
 	right:0;
 	height:24px;
@@ -234,9 +199,13 @@
 	width:24px;
 	height:24px;
 	top:8px;
-	right:10px;
+	right:12px;
+	border-radius:var(--gg-radius-m);
 	cursor:pointer;
 	z-index:33;
+}
+#settingsClose:hover{
+	background-color:var(--gg-toolbar-hover);
 }
 #settingsClose svg{
 	position:absolute;

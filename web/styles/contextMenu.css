@@ -1,6 +1,9 @@
 .contextMenu{
 	display:block;
 	position:absolute;
+	box-sizing:border-box;
+	width:max-content;
+	max-width:calc(100% - 4px);
 	background-color:var(--vscode-menu-background);
 	border:1px solid var(--gg-overlay-border);
 	border-radius:var(--gg-radius-m);
@@ -8,8 +11,9 @@
 	color:var(--vscode-menu-foreground);
 	list-style-type:none;
 	margin:0;
-	padding:4px 0;
+	padding:4px;
 	z-index:10;
+	font-size:13px;
 	-webkit-user-select:none;
 	user-select:none;
 }
@@ -21,7 +25,9 @@
 }
 
 .contextMenu li.contextMenuItem{
-	padding:6px 20px;
+	padding:3px 24px 3px 20px;
+	line-height:18px;
+	border-radius:var(--gg-radius-s);
 }
 
 .contextMenu li.contextMenuItem:hover{
@@ -30,18 +36,17 @@
 }
 body.vscode-high-contrast .contextMenu li.contextMenuItem:hover{
 	outline:1px solid var(--vscode-menu-selectionBorder, transparent);
-	outline-offset:-2px;
+	outline-offset:-1px;
 }
 
 .contextMenu li.contextMenuDivider{
-	margin:4px 10px;
-	border-top:1px solid var(--vscode-menu-separatorBackground);
-	opacity:0.5;
+	margin:4px 0;
+	border-top:1px solid var(--gg-border);
 }
 
 .contextMenu.checked li.contextMenuItem{
 	position:relative;
-	padding-left:35px;
+	padding-left:28px;
 }
 
 .contextMenu.checked li.contextMenuItem .contextMenuItemCheck{
@@ -50,17 +55,17 @@ body.vscode-high-contrast .contextMenu li.contextMenuItem:hover{
 	height:16px;
 	top:50%;
 	margin-top:-8px;
-	left:15px;
+	left:9px;
 	-webkit-user-select:none;
 	user-select:none;
 }
 
 .contextMenu.checked li.contextMenuItem .contextMenuItemCheck svg{
 	fill:var(--vscode-menu-foreground);
-	opacity:0.6;
+	opacity:0.8;
 }
 
 .contextMenu.checked li.contextMenuItem:hover .contextMenuItemCheck svg{
-	fill:var(--vscode-menu-selectionForeground);
-	opacity:0.8;
+	fill:var(--vscode-menu-selectionForeground, var(--vscode-menu-foreground));
+	opacity:1;
 }

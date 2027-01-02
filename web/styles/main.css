@@ -85,6 +85,9 @@ code{
 	bottom:0;
 	z-index:40;
 }
+#eventCaptureElem.dialogBacking.dim{
+	background-color:var(--gg-backdrop);
+}
 #eventCaptureElem.rowResize{
 	cursor:row-resize;
 }
@@ -529,10 +532,13 @@ code{
 	fill-opacity:1;
 }
 
-#cdvSummary a, #cdvSummary span.internalUrl{
+#cdvSummary a, #cdvSummary span.internalUrl, .dialog a, .dialog span.internalUrl{
 	text-decoration:var(--text-link-decoration, none);
 }
-#cdvSummary a:hover, #cdvSummary span.internalUrl:hover, body.vscode-high-contrast #cdvSummary a, body.vscode-high-contrast #cdvSummary span.internalUrl{
+#cdvSummary a:hover, #cdvSummary span.internalUrl:hover, .dialog a:hover, .dialog span.internalUrl:hover{
+	text-decoration:underline;
+}
+body.vscode-high-contrast #cdvSummary a, body.vscode-high-contrast #cdvSummary span.internalUrl, body.vscode-high-contrast .dialog a, body.vscode-high-contrast .dialog span.internalUrl{
 	text-decoration:underline;
 }
 
@@ -546,13 +552,13 @@ code{
 	vertical-align:0 !important;
 }
 .signatureInfo.G svg, .signatureInfo.X svg{
-	fill:var(--vscode-testing-iconPassed, #009028);
+	fill:var(--vscode-charts-green, #009028);
 }
 .signatureInfo.U svg, .signatureInfo.Y svg, .signatureInfo.R svg, .signatureInfo.E svg{
-	fill:var(--vscode-testing-iconQueued, #f09000);
+	fill:var(--vscode-charts-orange, #f09000);
 }
 .signatureInfo.B svg{
-	fill:var(--vscode-testing-iconFailed, #e00000);
+	fill:var(--vscode-charts-red, #e00000);
 }
 
 #cdvFiles{
@@ -1063,7 +1069,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 .roundedBtn{
 	display:block;
 	background-color:var(--gg-button-secondary);
-	border:1px solid var(--gg-button-border);
+	border:1px solid var(--gg-button-secondary-border);
 	border-radius:var(--gg-radius-s);
 	color:var(--gg-button-secondary-foreground);
 	font-size:13px;
@@ -1075,6 +1081,7 @@ body.tagLabelsRightAligned .gitRef.tag{
 }
 #dialogAction, #continueRebaseBtn{
 	background-color:var(--gg-button);
+	border-color:var(--gg-button-border);
 	color:var(--gg-button-foreground);
 }
 #dialogAction:hover, #continueRebaseBtn:hover{
@@ -1094,6 +1101,21 @@ a:focus, span.internalUrl:focus{
 	outline-offset:-1px;
 	-webkit-user-select:none;
 	user-select:none;
+}
+
+
+/* Arrows of the dropdowns & select inputs */
+
+.dropdownCurrentValue:after, .customSelectCurrent:after{
+	position:absolute;
+	content:"";
+	top:8px;
+	right:10px;
+	width:5px;
+	height:5px;
+	border:solid var(--gg-field-foreground);
+	border-width:0 1px 1px 0;
+	transform:rotate(45deg);
 }
 
 

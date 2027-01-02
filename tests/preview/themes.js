@@ -5,6 +5,7 @@ const THEME_BASE = {
 const THEMES = {
 	// Dark 2026 & Light 2026
 	'dark-2026': {
+		'button-secondaryBorder': '#333536', 'charts-red': '#EF8773', 'charts-blue': '#57A3F8', 'charts-orange': '#CD861A', 'charts-green': '#86CF86', 'charts-purple': '#AD80D7', 'errorForeground': '#F48771', 'editorWidget-foreground': '#BFBFBF', 'inputValidation-errorBackground': '#3A1D1D', 'inputValidation-errorBorder': '#BE1100',
 		'editor-background': '#121314', 'editor-foreground': '#BBBEBF', 'foreground': '#bfbfbf', 'descriptionForeground': '#8C8C8C', 'focusBorder': '#3994BCB3', 'panel-border': '#2A2B2C', 'widget-border': '#2A2B2C', 'widget-shadow': 'rgba(0,0,0,0.36)', 'scrollbar-shadow': '#191B1D4D', 'textPreformat-foreground': '#8C8C8C', 'textPreformat-background': '#262626',
 		'menu-background': '#202122', 'menu-foreground': '#bfbfbf', 'menu-selectionBackground': '#3994BC26', 'menu-selectionForeground': '#bfbfbf', 'menu-border': '#2A2B2C', 'menu-separatorBackground': '#2A2B2C',
 		'editorWidget-background': '#202122', 'editorWidget-border': '#2A2B2C', 'editorSuggestWidget-foreground': '#bfbfbf', 'toolbar-hoverBackground': 'rgba(90,93,94,0.31)', 'toolbar-activeBackground': '#FFFFFF33',
@@ -14,6 +15,7 @@ const THEMES = {
 		'gitDecoration-addedResourceForeground': '#73c991', 'gitDecoration-modifiedResourceForeground': '#e5ba7d', 'gitDecoration-deletedResourceForeground': '#f48771'
 	},
 	'light-2026': {
+		'button-secondaryBorder': '#EAEAEA', 'charts-red': '#AD0707', 'charts-blue': '#1A5CFF', 'charts-orange': '#D18616', 'charts-green': '#388A34', 'charts-purple': '#652D90', 'errorForeground': '#AD0707', 'editorWidget-foreground': '#202020', 'inputValidation-errorBackground': '#FDEDED', 'inputValidation-errorBorder': '#AD0707',
 		'editor-background': '#FFFFFF', 'editor-foreground': '#202020', 'foreground': '#202020', 'descriptionForeground': '#606060', 'focusBorder': '#0069CC', 'panel-border': '#F0F1F2', 'widget-border': '#E2E2E5', 'widget-shadow': '#00000000', 'scrollbar-shadow': '#00000000', 'textPreformat-foreground': '#3B3B3B', 'textPreformat-background': '#0000001F',
 		'menu-background': '#FAFAFD', 'menu-foreground': '#202020', 'menu-selectionBackground': '#0069CC1A', 'menu-selectionForeground': '#202020', 'menu-border': '#E4E5E6', 'menu-separatorBackground': '#EEEEF1',
 		'editorWidget-background': '#FAFAFD', 'editorWidget-border': '#E4E5E6', 'editorSuggestWidget-foreground': '#202020', 'toolbar-hoverBackground': '#0000001F', 'toolbar-activeBackground': '#D6D6D8',
@@ -24,6 +26,7 @@ const THEMES = {
 	},
 	// Dark Modern
 	'dark': {
+		'button-secondaryBorder': 'rgba(204,204,204,0.15)', 'charts-red': '#F14C4C', 'charts-blue': '#59A4F9', 'charts-orange': '#D18616', 'charts-green': '#89D185', 'charts-purple': '#B180D7', 'errorForeground': '#F85149', 'editorWidget-foreground': '#CCCCCC', 'inputValidation-errorBackground': '#5A1D1D', 'inputValidation-errorBorder': '#BE1100',
 		'editor-background': '#1F1F1F', 'editor-foreground': '#CCCCCC', 'foreground': '#CCCCCC', 'descriptionForeground': '#9D9D9D', 'focusBorder': '#0078D4', 'panel-border': '#2B2B2B', 'widget-border': '#313131', 'widget-shadow': 'rgba(0,0,0,0.36)', 'scrollbar-shadow': '#000000', 'textPreformat-foreground': '#D0D0D0', 'textPreformat-background': '#3C3C3C',
 		'menu-background': '#1F1F1F', 'menu-foreground': '#CCCCCC', 'menu-selectionBackground': '#0078D4', 'menu-selectionForeground': '#FFFFFF', 'menu-border': '#454545', 'menu-separatorBackground': '#454545',
 		'editorWidget-background': '#202020', 'editorWidget-border': '#454545', 'editorSuggestWidget-foreground': '#CCCCCC', 'toolbar-hoverBackground': 'rgba(90,93,94,0.31)', 'toolbar-activeBackground': 'rgba(99,102,103,0.31)',
@@ -34,6 +37,7 @@ const THEMES = {
 	},
 	// Light Modern
 	'light': {
+		'button-secondaryBorder': 'rgba(59,59,59,0.15)', 'charts-red': '#E51400', 'charts-blue': '#0063D3', 'charts-orange': '#D18616', 'charts-green': '#388A34', 'charts-purple': '#652D90', 'errorForeground': '#F85149', 'editorWidget-foreground': '#3B3B3B', 'inputValidation-errorBackground': '#F2DEDE', 'inputValidation-errorBorder': '#BE1100',
 		'editor-background': '#FFFFFF', 'editor-foreground': '#3B3B3B', 'foreground': '#3B3B3B', 'descriptionForeground': '#3B3B3B', 'focusBorder': '#005FB8', 'panel-border': '#E5E5E5', 'widget-border': '#E5E5E5', 'widget-shadow': 'rgba(0,0,0,0.16)', 'scrollbar-shadow': '#DDDDDD', 'textPreformat-foreground': '#3B3B3B', 'textPreformat-background': 'rgba(0,0,0,0.12)',
 		'menu-background': '#FFFFFF', 'menu-foreground': '#3B3B3B', 'menu-selectionBackground': '#005FB8', 'menu-selectionForeground': '#FFFFFF', 'menu-border': '#CECECE', 'menu-separatorBackground': '#D4D4D4',
 		'editorWidget-background': '#F8F8F8', 'editorWidget-border': '#C8C8C8', 'editorSuggestWidget-foreground': '#3B3B3B', 'toolbar-hoverBackground': 'rgba(184,184,184,0.31)', 'toolbar-activeBackground': 'rgba(166,166,166,0.31)',
@@ -43,6 +47,7 @@ const THEMES = {
 		'gitDecoration-addedResourceForeground': '#587C0C', 'gitDecoration-modifiedResourceForeground': '#895503', 'gitDecoration-deletedResourceForeground': '#AD0707'
 	},
 	'hc-dark': {
+		'button-secondaryBorder': '#6FC3DF', 'charts-red': '#F48771', 'charts-blue': '#59A4F9', 'charts-orange': '#AB5A00', 'charts-green': '#89D185', 'charts-purple': '#B180D7', 'errorForeground': '#F48771', 'editorWidget-foreground': '#FFFFFF', 'inputValidation-errorBackground': '#000000', 'inputValidation-errorBorder': '#6FC3DF',
 		'editor-background': '#000000', 'editor-foreground': '#FFFFFF', 'foreground': '#FFFFFF', 'descriptionForeground': 'rgba(255,255,255,0.7)', 'contrastBorder': '#6FC3DF', 'contrastActiveBorder': '#F38518', 'focusBorder': '#F38518', 'panel-border': '#6FC3DF', 'widget-border': '#6FC3DF', 'textPreformat-foreground': '#000000', 'textPreformat-background': '#FFFFFF',
 		'menu-background': '#000000', 'menu-foreground': '#FFFFFF', 'menu-selectionBorder': '#F38518', 'menu-border': '#6FC3DF', 'menu-separatorBackground': '#6FC3DF',
 		'editorWidget-background': '#0C141F', 'editorWidget-border': '#6FC3DF', 'editorSuggestWidget-foreground': '#FFFFFF',
@@ -52,6 +57,7 @@ const THEMES = {
 		'gitDecoration-addedResourceForeground': '#A1E3AD', 'gitDecoration-modifiedResourceForeground': '#E2C08D', 'gitDecoration-deletedResourceForeground': '#C74E39'
 	},
 	'hc-light': {
+		'button-secondaryBorder': '#0F4A85', 'charts-red': '#B5200D', 'charts-blue': '#0063D3', 'charts-orange': '#0F4A85', 'charts-green': '#374E06', 'charts-purple': '#652D90', 'errorForeground': '#B5200D', 'editorWidget-foreground': '#292929', 'inputValidation-errorBackground': '#FFFFFF', 'inputValidation-errorBorder': '#0F4A85',
 		'editor-background': '#FFFFFF', 'editor-foreground': '#292929', 'foreground': '#292929', 'descriptionForeground': 'rgba(41,41,41,0.7)', 'contrastBorder': '#0F4A85', 'contrastActiveBorder': '#006BBD', 'focusBorder': '#006BBD', 'panel-border': '#0F4A85', 'widget-border': '#0F4A85', 'textPreformat-foreground': '#FFFFFF', 'textPreformat-background': '#09345F',
 		'menu-background': '#FFFFFF', 'menu-foreground': '#292929', 'menu-selectionBorder': '#006BBD', 'menu-border': '#0F4A85', 'menu-separatorBackground': '#0F4A85',
 		'editorWidget-background': '#FFFFFF', 'editorWidget-border': '#0F4A85', 'editorSuggestWidget-foreground': '#292929',

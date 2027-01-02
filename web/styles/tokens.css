@@ -25,6 +25,11 @@ body{
 	--gg-button-secondary-foreground:var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
 	--gg-button-secondary-hover:var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.3));
 	--gg-button-border:var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+	--gg-button-secondary-border:var(--vscode-button-secondaryBorder, var(--gg-button-border));
+
+	--gg-widget:var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	--gg-widget-foreground:var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
+	--gg-backdrop:rgba(0,0,0,0.25);
 
 	--gg-radius-s:3px;
 	--gg-radius-m:5px;

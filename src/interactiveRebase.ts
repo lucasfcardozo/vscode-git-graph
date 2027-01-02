@@ -194,10 +194,31 @@ export class InteractiveRebasePanel {
 <style nonce="${nonce}">
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* The same design tokens as the Git Graph View (see web/styles/tokens.css) */
+body {
+	--gg-border: var(--vscode-panel-border, rgba(128,128,128,0.35));
+	--gg-overlay-border: var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,0.5)));
+	--gg-muted: var(--vscode-descriptionForeground, var(--vscode-editor-foreground));
+	--gg-fill: rgba(128,128,128,0.15);
+	--gg-line: rgba(128,128,128,0.45);
+	--gg-hover: var(--vscode-list-hoverBackground, rgba(128,128,128,0.15));
+	--gg-selected: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,0.25));
+	--gg-field: var(--vscode-input-background, rgba(128,128,128,0.1));
+	--gg-field-foreground: var(--vscode-input-foreground, var(--vscode-editor-foreground));
+	--gg-field-border: var(--vscode-input-border, rgba(128,128,128,0.5));
+	--gg-button-border: var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+	--gg-radius-s: 3px;
+	--gg-radius-m: 5px;
+	--gg-shadow: 0 4px 16px var(--vscode-widget-shadow, transparent);
+	--gg-surface-tint: rgba(0,0,0,0.22);
+}
+body.vscode-light { --gg-surface-tint: rgba(0,0,0,0.03); }
+body.vscode-high-contrast { --gg-surface-tint: transparent; }
+
 body {
 	font-family: var(--vscode-font-family);
-	font-size: 14px;
-	color: var(--vscode-foreground);
+	font-size: 13px;
+	color: var(--vscode-editor-foreground);
 	background: var(--vscode-editor-background);
 	display: flex;
 	flex-direction: column;
@@ -205,60 +226,100 @@ body {
 	overflow: hidden;
 }
 
-/* ── Controls bar — matches #controls from main.css ── */
-#topbar {
+/* ── Top bar & footer ── */
+#topbar, #footer {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	padding: 0 14px;
-	border-bottom: 1px solid rgba(128,128,128,0.5);
-	height: 42px;
-	line-height: 42px;
-	font-size: 16px;
-	font-weight: 700;
-	user-select: none;
 	flex-shrink: 0;
+	background-image: linear-gradient(var(--gg-surface-tint), var(--gg-surface-tint));
+}
+#topbar {
+	gap: 10px;
+	height: 37px;
+	padding: 0 8px 0 12px;
+	border-bottom: 1px solid var(--gg-border);
+	user-select: none;
 	white-space: nowrap;
 	overflow: hidden;
 }
+#topbar-title { font-weight: 600; }
 #topbar-meta {
-	font-weight: 400;
-	font-size: 13px;
-	opacity: 0.75;
+	flex: 1;
+	color: var(--gg-muted);
+	font-size: 12px;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	margin-left: 10px;
-	flex: 1;
 }
-#sort-btn {
+code.ref { font-family: var(--vscode-editor-font-family, monospace); color: var(--vscode-editor-foreground); }
+#result-meta .result-final { color: var(--vscode-editor-foreground); font-weight: 600; }
+#footer {
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px;
+	border-top: 1px solid var(--gg-border);
+}
+#footer-hints {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	color: var(--gg-muted);
+	font-size: 12px;
+	line-height: 16px;
+	user-select: none;
+}
+.sc { white-space: nowrap; }
+.sc u { color: var(--vscode-editor-foreground); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── Buttons ── */
+.roundedBtn {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	height: 24px;
-	padding: 0 10px;
-	border: 1px solid rgba(128,128,128,0.4);
-	border-radius: 5px;
-	background: rgba(128,128,128,0.08);
-	color: inherit;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	border: 1px solid var(--vscode-button-secondaryBorder, var(--gg-button-border));
+	border-radius: var(--gg-radius-s);
+	background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
+	color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
 	font-family: inherit;
-	font-size: 12px;
+	font-size: 13px;
+	white-space: nowrap;
 	cursor: pointer;
 	user-select: none;
-	white-space: nowrap;
-	flex-shrink: 0;
 }
-#sort-btn:hover { background: rgba(128,128,128,0.18); border-color: rgba(128,128,128,0.6); }
-code.ref {
-	font-family: var(--vscode-editor-font-family, monospace);
+.roundedBtn:hover { background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.3)); }
+.roundedBtn:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
+.roundedBtn:focus { outline: none; }
+.roundedBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+#sort-btn { height: 24px; padding: 0 10px; font-size: 12px; flex-shrink: 0; }
+#startBtn {
+	border-color: var(--gg-button-border);
+	background: var(--vscode-button-background, transparent);
+	color: var(--vscode-button-foreground, var(--vscode-editor-foreground));
 }
+#startBtn:hover { background: var(--vscode-button-hoverBackground, rgba(128,128,128,0.2)); }
+#footer-btns { display: flex; gap: 8px; flex-shrink: 0; }
+.kbd-hint { font-size: 11px; opacity: 0.8; }
+.spinner {
+	display: none;
+	width: 10px; height: 10px;
+	border: 1.5px solid currentColor;
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.roundedBtn.loading .spinner { display: inline-block; }
 
 /* ── Error banner ── */
 #error-banner {
 	display: none;
-	padding: 5px 12px;
-	border-bottom: 1px solid rgba(255,0,0,0.3);
-	background-color: rgba(255,0,0,0.08);
+	padding: 6px 12px;
+	border-bottom: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+	background-color: var(--vscode-inputValidation-errorBackground, rgba(255,0,0,0.1));
+	color: var(--vscode-inputValidation-errorForeground, var(--vscode-editor-foreground));
 	font-size: 12px;
+	line-height: 17px;
 	word-break: break-word;
 	flex-shrink: 0;
 }
@@ -268,70 +329,47 @@ code.ref {
 	flex: 1;
 	overflow-y: auto;
 	overflow-x: hidden;
-	padding: 6px 8px 6px 2px;
+	padding: 6px 8px 6px 4px;
 }
 
 /* ── Shared row wrapper (timeline + card) ── */
 .entry, .base-row {
 	display: grid;
-	grid-template-columns: 20px 1fr;
-	align-items: center;
-	height: 38px;
-	margin: 3px 0;
+	grid-template-columns: 24px 1fr;
+	height: 30px;
 	user-select: none;
+	cursor: default;
 }
-.base-row { opacity: 0.85; margin-bottom: 8px; }
+.base-row { color: var(--gg-muted); }
 
-/* ── Card: the bordered box containing action+subject+date+hash ── */
-.entry-card {
+/* ── Card: action + subject + date + hash ── */
+.entry-card, .base-card {
 	display: grid;
-	grid-template-columns: 116px 1fr 90px 56px;
 	align-items: center;
-	height: 36px;
-	border: 1px solid transparent;
-	border-radius: 4px;
-	padding-right: 5px;
+	height: 30px;
+	padding-right: 8px;
+	border-radius: var(--gg-radius-s);
 	position: relative;
-	transition: border-color 0.1s, background-color 0.1s, box-shadow 0.1s;
+	min-width: 0;
 }
-.base-card {
-	display: grid;
-	grid-template-columns: 1fr 90px 56px;
-	align-items: center;
-	height: 36px;
-	padding-left: 8px;
-	padding-right: 5px;
-	border-bottom: 1px solid rgba(128,128,128,0.25);
-	background: rgba(128,128,128,0.07);
-	border-radius: 4px;
-}
+.entry-card { grid-template-columns: 118px minmax(0,1fr) auto 60px; }
+.base-card { grid-template-columns: minmax(0,1fr) auto 60px; }
 
-/* ── Interactive row states ── */
-.entry { cursor: default; }
-.entry:hover .entry-card { background: rgba(128,128,128,0.07); }
-.entry.selected .entry-card { background: rgba(128,128,128,0.14); border-color: rgba(128,128,128,0.6); }
-.entry.dragging .entry-card { opacity: 0.2; }
-.entry.drag-over .entry-card { border-top: 2px solid rgba(128,128,128,0.7); }
-.entry[data-action="drop"] .row-subject,
-.entry[data-action="drop"] .row-date,
-.entry[data-action="drop"] .row-hash { opacity: 0.4; text-decoration: line-through; }
+/* ── Row states ── */
+.entry:hover .entry-card { background: var(--gg-hover); }
+.entry.selected .entry-card { background: var(--gg-selected); }
+body.vscode-high-contrast .entry.selected .entry-card { outline: 1px solid var(--vscode-contrastActiveBorder, transparent); outline-offset: -1px; }
+.entry.dragging .entry-card { opacity: 0.3; }
+.entry.drag-over .entry-card { box-shadow: inset 0 2px 0 0 var(--vscode-focusBorder); }
+.entry[data-action="drop"] .row-subject { color: var(--gg-muted); text-decoration: line-through; }
 
-/* ── Per-action accent colours (GitLens-style) ── */
-.entry { --accent: rgba(128,128,128,0.8); }
-.entry[data-action="reword"] { --accent: #3794ff; }
-.entry[data-action="edit"]   { --accent: #e8a33d; }
-.entry[data-action="squash"] { --accent: #b180d7; }
-.entry[data-action="fixup"]  { --accent: #4ec9b0; }
-.entry[data-action="drop"]   { --accent: #f14c4c; }
-.entry .row-dot { border-color: var(--accent); }
-.entry:not([data-action="pick"]) .entry-card { box-shadow: inset 3px 0 0 var(--accent); border-color: var(--accent); }
-.entry.selected:not([data-action="pick"]) .entry-card { border-color: var(--accent); }
-.entry:not([data-action="pick"]) .action-dd-btn { border-color: var(--accent); color: var(--accent); }
-
-/* ── Result preview (topbar) ── */
-#result-meta.reduces { font-weight: 600; }
-#result-meta .result-arrow { opacity: 0.7; margin: 0 2px; }
-#result-meta .result-final { color: var(--accent-squash, #b180d7); font-weight: 600; }
+/* ── The colour of each action, from the theme's chart colours so they are visible in every theme ── */
+.entry { --accent: var(--gg-muted); }
+.entry[data-action="reword"] { --accent: var(--vscode-charts-blue, #3794ff); }
+.entry[data-action="edit"]   { --accent: var(--vscode-charts-orange, #d18616); }
+.entry[data-action="squash"] { --accent: var(--vscode-charts-purple, #b180d7); }
+.entry[data-action="fixup"]  { --accent: var(--vscode-charts-green, #4ec9b0); }
+.entry[data-action="drop"]   { --accent: var(--vscode-charts-red, #f14c4c); }
 
 /* ── Squash/fixup grouping (melded into the commit above) ── */
 .entry[data-action="squash"] .entry-card,
@@ -339,45 +377,18 @@ code.ref {
 .group-indicator {
 	display: none;
 	position: absolute;
-	left: -15px;
+	left: -16px;
 	width: 14px;
 	text-align: center;
-	font-size: 13px;
-	opacity: 0.85;
 	color: var(--accent);
 	pointer-events: none;
 }
 .entry[data-action="squash"] .group-indicator,
 .entry[data-action="fixup"] .group-indicator { display: block; }
 
-/* ── Inline commit message editor (reword) ── */
-.row-subject.editable { cursor: text; }
-.msg-input {
-	width: 100%;
-	height: 24px;
-	padding: 0 6px;
-	border: 1px solid var(--accent, rgba(128,128,128,0.6));
-	border-radius: 4px;
-	background: var(--vscode-input-background, rgba(128,128,128,0.1));
-	color: var(--vscode-input-foreground, inherit);
-	font-family: inherit;
-	font-size: 13px;
-	outline: none;
-}
-.msg-edited-dot {
-	display: inline-block;
-	width: 6px; height: 6px;
-	border-radius: 50%;
-	background: var(--accent, #3794ff);
-	margin-left: 6px;
-	vertical-align: middle;
-}
-
-/* ── Timeline (col 1, 20px wide) ── */
+/* ── Timeline ── */
 .row-timeline {
 	position: relative;
-	width: 20px;
-	height: 38px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -385,13 +396,13 @@ code.ref {
 .row-timeline::before, .row-timeline::after {
 	content: '';
 	position: absolute;
-	left: 50%; transform: translateX(-50%);
-	width: 1px;
-	background: rgba(128,128,128,0.4);
+	left: 50%;
+	margin-left: -1px;
+	width: 2px;
+	background: var(--gg-line);
 }
-/* Extend line through the 3px margin gaps between rows */
-.row-timeline::before { top: -3px; bottom: calc(50% + 7px); }
-.row-timeline::after  { top: calc(50% + 7px); bottom: -3px; }
+.row-timeline::before { top: 0; bottom: 50%; }
+.row-timeline::after { top: 50%; bottom: 0; }
 .base-row .row-timeline::before { display: none; }
 .base-row.reversed .row-timeline::before { display: block; }
 .base-row.reversed .row-timeline::after { display: none; }
@@ -399,166 +410,141 @@ code.ref {
 .row-dot {
 	width: 10px; height: 10px;
 	border-radius: 50%;
-	border: 2px solid rgba(128,128,128,0.8);
+	border: 2px solid var(--accent);
 	background: var(--vscode-editor-background);
 	position: relative; z-index: 1;
 }
-.base-row .row-dot { width: 8px; height: 8px; border-color: rgba(128,128,128,0.6); }
-.entry.selected .row-dot { background: rgba(128,128,128,0.6); }
+.base-row .row-dot { border-color: var(--gg-muted); background: var(--gg-muted); }
+.entry.selected .row-dot { background: var(--accent); }
 
-/* ── Action (first col of card) ── */
+/* ── Action ── */
 .row-action {
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 0 4px;
-	height: 100%;
+	gap: 4px;
+	padding: 0 8px 0 4px;
 }
 .drag-handle {
 	cursor: grab;
-	opacity: 0.55;
-	font-size: 15px;
+	color: var(--gg-muted);
+	font-size: 14px;
 	line-height: 1;
 	flex-shrink: 0;
-	color: rgba(128,128,128,0.9);
-	transition: opacity 0.1s, color 0.1s;
+	opacity: 0.6;
 }
-.entry:hover .drag-handle { opacity: 1; color: var(--vscode-foreground); }
+.entry:hover .drag-handle { opacity: 1; }
 .drag-handle:active { cursor: grabbing; }
-
-/* ── Custom action dropdown ── */
 .action-dd { position: relative; flex: 1; }
 .action-dd-btn {
 	display: flex;
 	align-items: center;
-	width: 100%;
 	height: 22px;
-	padding: 0 5px 0 7px;
-	background-color: rgba(128,128,128,0.1);
-	border: 1px solid rgba(128,128,128,0.45);
-	border-radius: 4px;
+	padding: 0 8px 0 7px;
+	background: var(--gg-field);
+	border: 1px solid var(--gg-field-border);
+	border-radius: var(--gg-radius-s);
+	color: var(--gg-field-foreground);
+	font-size: 12px;
 	cursor: pointer;
-	font-size: 13px;
-	color: inherit;
-	gap: 4px;
-	user-select: none;
 }
-.action-dd-btn:hover { border-color: rgba(128,128,128,0.7); background-color: rgba(128,128,128,0.15); }
+.action-dd-btn:hover, .action-dd.open .action-dd-btn { border-color: var(--vscode-focusBorder); }
+.action-dd-btn::before, .action-dd-list li::before {
+	content: '';
+	flex-shrink: 0;
+	width: 7px; height: 7px;
+	margin-right: 7px;
+	border-radius: 50%;
+	background: var(--accent);
+}
 .action-dd-label { flex: 1; }
-.action-dd-caret { font-size: 8px; opacity: 0.6; flex-shrink: 0; }
+.action-dd-caret {
+	width: 5px; height: 5px;
+	margin-top: -3px;
+	border: solid currentColor;
+	border-width: 0 1px 1px 0;
+	transform: rotate(45deg);
+}
 .action-dd-list {
 	display: none;
 	position: fixed;
-	min-width: 100px;
-	background: var(--vscode-dropdown-background, var(--vscode-editor-background));
-	border: 1px solid rgba(128,128,128,0.5);
-	border-radius: 4px;
+	min-width: 112px;
+	padding: 4px;
+	background: var(--vscode-menu-background, var(--vscode-editor-background));
+	color: var(--vscode-menu-foreground, var(--vscode-editor-foreground));
+	border: 1px solid var(--gg-overlay-border);
+	border-radius: var(--gg-radius-m);
+	box-shadow: var(--gg-shadow);
 	z-index: 9999;
-	padding: 3px 0;
-	box-shadow: 0 4px 14px rgba(0,0,0,0.35);
 	list-style: none;
 }
 .action-dd.open .action-dd-list { display: block; }
 .action-dd-list li {
-	padding: 5px 12px;
-	cursor: pointer;
-	font-size: 13px;
+	display: flex;
+	align-items: center;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: var(--gg-radius-s);
 	white-space: nowrap;
+	cursor: pointer;
 }
-.action-dd-list li:hover { background: var(--vscode-list-hoverBackground, rgba(128,128,128,0.15)); }
-.action-dd-list li.active { background: var(--vscode-list-activeSelectionBackground, rgba(128,128,128,0.2)); font-weight: 600; }
+.action-dd-list li.active { background: var(--gg-fill); }
+.action-dd-list li:hover { background: var(--vscode-menu-selectionBackground, var(--gg-hover)); color: var(--vscode-menu-selectionForeground, inherit); }
+body.vscode-high-contrast .action-dd-list li:hover { outline: 1px solid var(--vscode-menu-selectionBorder, transparent); outline-offset: -1px; }
+.action-dd-list li { --accent: var(--gg-muted); }
+.action-dd-list li[data-action="reword"] { --accent: var(--vscode-charts-blue, #3794ff); }
+.action-dd-list li[data-action="edit"]   { --accent: var(--vscode-charts-orange, #d18616); }
+.action-dd-list li[data-action="squash"] { --accent: var(--vscode-charts-purple, #b180d7); }
+.action-dd-list li[data-action="fixup"]  { --accent: var(--vscode-charts-green, #4ec9b0); }
+.action-dd-list li[data-action="drop"]   { --accent: var(--vscode-charts-red, #f14c4c); }
 
-/* ── Subject (col 3) ── */
+/* ── Subject, date & hash ── */
 .row-subject {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	padding-left: 6px;
-	padding-right: 8px;
+	padding-right: 12px;
 }
-.base-card .row-subject { padding-left: 0; }
-
-/* ── Date (col 4) ── */
-.row-date {
-	font-size: 13px;
-	opacity: 0.7;
-	white-space: nowrap;
-	text-align: right;
-	padding-right: 6px;
-}
-
-/* ── Hash (col 5) ── */
-.row-hash {
-	font-family: var(--vscode-editor-font-family, monospace);
-	font-size: 13px;
-	opacity: 0.65;
+.base-card .row-subject { padding-left: 6px; }
+.row-date, .row-hash {
+	color: var(--gg-muted);
+	font-size: 12px;
 	white-space: nowrap;
 	text-align: right;
 }
+.row-hash { font-family: var(--vscode-editor-font-family, monospace); }
 
-/* ── Footer ── */
-#footer {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 6px 12px;
-	border-top: 1px solid rgba(128,128,128,0.5);
-	flex-shrink: 0;
-}
-#footer-hints {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0 12px;
-	font-size: 11px;
-	opacity: 0.55;
-	user-select: none;
-}
-.sc { white-space: nowrap; line-height: 19px; }
-.sc u { text-decoration: underline; text-underline-offset: 2px; }
-#footer-btns { display: flex; gap: 8px; flex-shrink: 0; }
-.roundedBtn {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	height: 28px;
-	line-height: 26px;
-	padding: 0 15px;
-	border: 1px solid rgba(128,128,128,0.5);
-	border-radius: 5px;
-	background-color: rgba(128,128,128,0.1);
-	color: inherit;
+/* ── Inline commit message editor (reword) ── */
+.row-subject.editable { cursor: text; }
+.msg-input {
+	display: block;
+	width: 100%;
+	height: 22px;
+	padding: 0 6px;
+	border: 1px solid var(--gg-field-border);
+	border-radius: var(--gg-radius-s);
+	background: var(--gg-field);
+	color: var(--gg-field-foreground);
 	font-family: inherit;
 	font-size: 13px;
-	cursor: pointer;
-	user-select: none;
+	outline: none;
 }
-.roundedBtn:hover { background-color: rgba(128,128,128,0.2); }
-.roundedBtn:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
-#abortBtn { border-color: rgba(200,60,60,0.45); color: var(--vscode-errorForeground, #f07070); border-radius: 5px; }
-#abortBtn:hover { background: rgba(200,60,60,0.12); border-color: rgba(200,60,60,0.7); }
-#startBtn { background: var(--vscode-button-background, rgba(0,120,212,0.85)); color: var(--vscode-button-foreground, #fff); border-color: transparent; border-radius: 5px; }
-#startBtn:hover { background: var(--vscode-button-hoverBackground, rgba(0,120,212,1)); }
-.kbd-hint { font-size: 11px; opacity: 0.6; }
-.spinner {
-	display: none;
-	width: 10px; height: 10px;
-	border: 1.5px solid rgba(128,128,128,0.6);
-	border-top-color: var(--vscode-foreground);
+.msg-input:focus { border-color: var(--vscode-focusBorder); }
+.msg-edited-dot {
+	display: inline-block;
+	width: 6px; height: 6px;
 	border-radius: 50%;
-	animation: spin 0.7s linear infinite;
+	background: var(--vscode-charts-blue, #3794ff);
+	margin-left: 6px;
+	vertical-align: middle;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
-.roundedBtn.loading .spinner { display: inline-block; }
-.roundedBtn.loading .btn-label { opacity: 0.65; }
 </style>
 </head>
 <body>
 
 <div id="topbar">
-	<span>Git Graph &middot; Interactive Rebase</span>
+	<span id="topbar-title">Interactive Rebase</span>
 	<span id="topbar-meta"><code class="ref">${branchLabel}</code>&nbsp;onto&nbsp;<code class="ref">${baseHash}</code>&nbsp;&middot;&nbsp;<span id="result-meta">${count}&nbsp;${count === 1 ? 'commit' : 'commits'}</span></span>
-	<button id="sort-btn" title="Toggle commit order">&#x2191;&#x2193;&nbsp;Oldest first</button>
+	<button class="roundedBtn" id="sort-btn" title="Toggle commit order">&#x2191;&#x2193;&nbsp;Oldest first</button>
 </div>
 
 <div id="error-banner"></div>
@@ -665,7 +651,6 @@ code.ref {
 		ddLabel.textContent = entry.action;
 		const ddCaret = document.createElement('span');
 		ddCaret.className = 'action-dd-caret';
-		ddCaret.textContent = '\u25be';
 		ddBtn.appendChild(ddLabel);
 		ddBtn.appendChild(ddCaret);
 		const ddList = document.createElement('ul');
@@ -673,6 +658,7 @@ code.ref {
 		['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'].forEach(function(a) {
 			const li = document.createElement('li');
 			li.textContent = a;
+			li.dataset.action = a;
 			li.title = ACTION_DESC[a] || '';
 			if (a === entry.action) li.classList.add('active');
 			li.addEventListener('mousedown', function(e) {
@@ -747,9 +733,11 @@ code.ref {
 			} else {
 				document.querySelectorAll('.action-dd.open').forEach(function(d) { d.classList.remove('open'); });
 				const rect = ddBtn.getBoundingClientRect();
-				ddList.style.top = (rect.bottom + 2) + 'px';
-				ddList.style.left = rect.left + 'px';
 				dd.classList.add('open');
+				// Open above the button when there isn't enough space below it
+				const fitsBelow = rect.bottom + 2 + ddList.offsetHeight <= window.innerHeight;
+				ddList.style.top = (fitsBelow ? rect.bottom + 2 : Math.max(rect.top - 2 - ddList.offsetHeight, 2)) + 'px';
+				ddList.style.left = rect.left + 'px';
 			}
 		});
 
