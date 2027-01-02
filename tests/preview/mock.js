@@ -19,7 +19,7 @@ var initialState = {
 			fetchIntoLocalBranch: { forceFetch: false }, fetchRemote: { prune: false, pruneTags: false }, general: { referenceInputSpaceSubstitution: null }, merge: { noCommit: false, noFastForward: true, squash: false },
 			popStash: { reinstateIndex: false }, pullBranch: { noFastForward: false, squash: false }, rebase: { ignoreDate: true, interactive: true }, resetCommit: { mode: 'mixed' }, resetUncommitted: { mode: 'mixed' }, stashUncommittedChanges: { includeUntracked: true }
 		},
-		enhancedAccessibility: false, fetchAndPrune: false, fetchAndPruneTags: false, fetchAvatars: false, showAvatarsInGraph: false,
+		enhancedAccessibility: SCENE === 'list', fetchAndPrune: false, fetchAndPruneTags: false, fetchAvatars: false, showAvatarsInGraph: false,
 		graph: { colours: COLOURS, style: 0, grid: { x: 16, y: 24, offsetX: 16, offsetY: 12, expandY: 250 }, uncommittedChanges: 0 },
 		includeCommitsMentionedByReflogs: false, initialLoadCommits: 300, keybindings: { find: 'f', refresh: 'r', scrollToHead: 'h', scrollToStash: 's' }, loadMoreCommits: 100, loadMoreCommitsAutomatically: false, markdown: true,
 		mute: { commitsNotAncestorsOfHead: false, mergeCommits: true }, onlyFollowFirstParent: false, onRepoLoad: { scrollToHead: false, showCheckedOutBranch: false, showSpecificBranches: [] },
@@ -69,6 +69,13 @@ const COMMITS = [
 const FILE_CHANGES = [['src/api/rateLimit.ts', 'A', 124, 0], ['src/api/router.ts', 'M', 18, 6], ['src/core/tokenBucket.ts', 'A', 86, 0], ['src/core/legacyLimiter.ts', 'D', 0, 71], ['tests/rateLimit.test.ts', 'A', 142, 0], ['README.md', 'M', 12, 2]]
 	.map((file) => ({ oldFilePath: file[0], newFilePath: file[0], type: file[1], additions: file[2], deletions: file[3] }));
 
+// A merge made on a hosting service: another committer, two parents, a signature, an avatar, and a message with links
+const MERGE_DETAILS = {
+	authorDate: COMMITS[3].date - 2 * HOUR, committer: 'Acme Hosting', committerEmail: 'noreply@example.com', signature: { key: '4AEE18F83AFDEB23', signer: 'Acme Hosting', status: 'G' },
+	body: COMMITS[3].message + '\n\nDeliveries are signed, queued and retried. The **secret** is read from `WEBHOOK_SECRET`.\n\n- See https://example.com/docs/webhooks for the payloads\n- Follows ' + mockHash(7).substring(0, 8)
+		+ '\n\nReceivers must answer within ten seconds. Any other answer counts as a failure, and the delivery is attempted again after one, five and thirty minutes.'
+};
+
 const RESPONSES = {
 	loadRepoInfo: (msg) => ({
 		refreshId: msg.refreshId, branches: ['feature/rate-limit', 'develop', 'feature/webhooks', 'main', 'remotes/origin/develop', 'remotes/origin/fix/retry', 'remotes/origin/main'], head: 'feature/rate-limit',
@@ -85,12 +92,16 @@ const RESPONSES = {
 	commitDetails: (msg) => {
 		const commit = COMMITS.find((commit) => commit.hash === msg.commitHash);
 		return {
-			commitDetails: {
+			commitDetails: Object.assign({
 				hash: commit.hash, parents: commit.parents, author: commit.author, authorEmail: commit.email, authorDate: commit.date, committer: commit.author, committerEmail: commit.email, committerDate: commit.date, signature: null,
 				body: commit.message + '\n\nRequests above the limit get a 429 with a Retry-After header.\nLimits are set per key and default to 600 requests per minute.', fileChanges: FILE_CHANGES
-			}, avatar: null, codeReview: null, refresh: msg.refresh
+			}, SCENE === 'merge' ? MERGE_DETAILS : {}), avatar: SCENE === 'merge' ? RESPONSES.fetchAvatar({ email: commit.email }).image : null, codeReview: null, refresh: msg.refresh
 		};
-	}
+	},
+	compareCommits: (msg) => ({ commitHash: msg.commitHash, compareWithHash: msg.compareWithHash, fileChanges: FILE_CHANGES, codeReview: null, refresh: msg.refresh }),
+	startCodeReview: (msg) => ({
+		commitHash: msg.commitHash, compareWithHash: msg.compareWithHash, codeReview: { id: msg.id, lastActive: NOW, lastViewedFile: null, remainingFiles: msg.files }
+	})
 };
 
 let webviewState = null;
@@ -107,8 +118,23 @@ function acquireVsCodeApi() {
 const trigger = (elem, type) => elem.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: 420, clientY: 170, button: type === 'contextmenu' ? 2 : 0 }));
 const description = (id) => document.querySelector('tr.commit[data-id="' + id + '"]').children[1];
 const selectAction = (title) => trigger(Array.from(document.getElementsByClassName('contextMenuItem')).find((item) => item.textContent.startsWith(title)), 'click');
+const openDetails = (id, controlId) => {
+	trigger(description(id), 'click');
+	if (controlId) setTimeout(() => trigger(document.getElementById(controlId), 'click'), 100);
+};
 const OPEN_SCENE = {
-	details: () => trigger(description(1), 'click'),
+	details: () => openDetails(1),
+	merge: () => openDetails(3),
+	uncommitted: () => openDetails(0),
+	comparison: () => {
+		openDetails(5);
+		setTimeout(() => description(1).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), 100);
+	},
+	review: () => {
+		openDetails(1, 'cdvCodeReview');
+		setTimeout(() => document.querySelectorAll('.fileTreeFile').forEach((file, i) => i > 0 && i < 4 && trigger(file, 'click')), 200);
+	},
+	list: () => openDetails(1, 'cdvFileViewTypeList'),
 	docked: () => trigger(description(1), 'click'),
 	menu: () => trigger(description(4), 'contextmenu'),
 	dialog: () => { trigger(description(1), 'contextmenu'); selectAction('Add Tag'); },

@@ -9,7 +9,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const DIST = path.join(__dirname, 'dist');
 const THEMES = ['dark-2026', 'light-2026', 'dark', 'light', 'hc-dark', 'hc-light', 'minimal'];
-const SCENES = ['graph', 'labels', 'details', 'docked', 'rebase', 'menu', 'dialog', 'error', 'dropdown', 'find', 'settings', 'tooltip'];
+const SCENES = ['graph', 'labels', 'details', 'merge', 'uncommitted', 'comparison', 'review', 'list', 'docked', 'rebase', 'menu', 'dialog', 'error', 'dropdown', 'find', 'settings', 'tooltip'];
 
 ['out.min.css', 'out.min.js'].forEach((file) => {
 	if (!fs.existsSync(path.join(ROOT, 'media', file))) {

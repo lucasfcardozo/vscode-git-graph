@@ -2667,44 +2667,12 @@ class GitGraphView {
 		if (expandedCommit.loading) {
 			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? !isUncommitted(expandedCommit.commitHash) ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
 		} else {
-			html += '<div id="cdvSummary">';
-			if (expandedCommit.compareWithHash === null) {
-				// Commit details should be shown
-				if (!isUncommitted(expandedCommit.commitHash)) {
-					const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
-						commits: true,
-						emoji: true,
-						issueLinking: true,
-						markdown: this.config.markdown,
-						multiline: true,
-						urls: true
-					});
-					const commitDetails = expandedCommit.commitDetails!;
-					const parents = commitDetails.parents.length > 0
-						? commitDetails.parents.map((parent) => {
-							const escapedParent = escapeHtml(parent);
-							return typeof this.commitLookup[parent] === 'number'
-								? '<span class="' + CLASS_INTERNAL_URL + '" data-type="commit" data-value="' + escapedParent + '" tabindex="-1">' + escapedParent + '</span>'
-								: escapedParent;
-						}).join(', ')
-						: 'None';
-					html += '<span class="cdvSummaryTop' + (expandedCommit.avatar !== null ? ' withAvatar' : '') + '"><span class="cdvSummaryTopRow"><span class="cdvSummaryKeyValues">'
-						+ '<b>Commit: </b>' + escapeHtml(commitDetails.hash) + '<br>'
-						+ '<b>Parents: </b>' + parents + '<br>'
-						+ '<b>Author: </b>' + escapeHtml(commitDetails.author) + (commitDetails.authorEmail !== '' ? ' &lt;<a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(commitDetails.authorEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.authorEmail) + '</a>&gt;' : '') + '<br>'
-						+ (commitDetails.authorDate !== commitDetails.committerDate ? '<b>Author Date: </b>' + formatLongDate(commitDetails.authorDate) + '<br>' : '')
-						+ '<b>Committer: </b>' + escapeHtml(commitDetails.committer) + (commitDetails.committerEmail !== '' ? ' &lt;<a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(commitDetails.committerEmail) + '" tabindex="-1">' + escapeHtml(commitDetails.committerEmail) + '</a>&gt;' : '') + (commitDetails.signature !== null ? generateSignatureHtml(commitDetails.signature) : '') + '<br>'
-						+ '<b>' + (commitDetails.authorDate !== commitDetails.committerDate ? 'Committer ' : '') + 'Date: </b>' + formatLongDate(commitDetails.committerDate)
-						+ '</span>'
-						+ (expandedCommit.avatar !== null ? '<span class="cdvSummaryAvatar"><img src="' + expandedCommit.avatar + '"></span>' : '')
-						+ '</span></span><br><br>' + textFormatter.format(commitDetails.body);
-				} else {
-					html += 'Displaying all uncommitted changes.';
-				}
-			} else {
-				// Commit comparison should be shown
-				html += 'Displaying all changes from <b>' + commitOrder.from + '</b> to <b>' + (!isUncommitted(commitOrder.to) ? commitOrder.to : 'Uncommitted Changes') + '</b>.';
-			}
+			html += '<div id="cdvSummary">' + (expandedCommit.compareWithHash !== null
+				? this.generateCommitComparisonSummaryHtml(commitOrder.from, commitOrder.to)
+				: isUncommitted(expandedCommit.commitHash)
+					? this.generateUncommittedChangesSummaryHtml(expandedCommit.commitHash)
+					: this.generateCommitDetailsSummaryHtml(expandedCommit.commitDetails!, expandedCommit.avatar)
+			);
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), isUncommitted(commitOrder.to)) + '</div><div id="cdvDivider"></div>';
 		}
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
@@ -2756,6 +2724,11 @@ class GitGraphView {
 			this.renderCdvFileViewTypeBtns();
 			this.renderCdvExternalDiffBtn();
 			this.makeCdvDividerDraggable();
+
+			addListenerToClass('cdvCopyHash', 'click', (e) => {
+				if (e.target === null) return;
+				sendMessage({ command: 'copyToClipboard', type: 'Commit Hash', data: (<HTMLElement>(<Element>e.target).closest('.cdvCopyHash')).dataset.hash! });
+			});
 
 			observeElemScroll('cdvSummary', expandedCommit.scrollTop.summary, (scrollTop) => {
 				if (this.expandedCommit === null) return;
@@ -2823,6 +2796,77 @@ class GitGraphView {
 				});
 			}
 		}
+	}
+
+	private generateCommitDetailsSummaryHtml(commitDetails: GG.GitCommitDetails, avatar: string | null) {
+		const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
+			commits: true,
+			emoji: true,
+			issueLinking: true,
+			markdown: this.config.markdown,
+			multiline: true,
+			urls: true
+		});
+		const message = commitDetails.body.trim(), subjectEnd = message.indexOf('\n');
+		const subject = subjectEnd > -1 ? message.substring(0, subjectEnd) : message;
+		const body = subjectEnd > -1 ? message.substring(subjectEnd).replace(/^\s*\n/, '') : '';
+
+		const getPersonHtml = (name: string, email: string) => escapeHtml(name) + (email !== '' ? ' <a class="' + CLASS_EXTERNAL_URL + '" href="mailto:' + escapeHtml(email) + '" tabindex="-1">' + escapeHtml(email) + '</a>' : '');
+		const getDateHtml = (date: number) => '<span title="' + formatLongDate(date) + '">' + formatShortDate(date).formatted + '</span>';
+
+		const sameDate = commitDetails.authorDate === commitDetails.committerDate;
+		const sameCommitter = commitDetails.author === commitDetails.committer && commitDetails.authorEmail === commitDetails.committerEmail;
+		const fields = [{ name: 'Author', html: getPersonHtml(commitDetails.author, commitDetails.authorEmail) }];
+		if (!sameDate) fields.push({ name: 'Author Date', html: getDateHtml(commitDetails.authorDate) });
+		if (!sameCommitter) fields.push({ name: 'Committer', html: getPersonHtml(commitDetails.committer, commitDetails.committerEmail) });
+		fields.push(
+			{ name: sameDate ? 'Date' : 'Committer Date', html: getDateHtml(commitDetails.committerDate) },
+			{ name: 'Commit', html: this.generateCdvHashHtml(commitDetails.hash, false) + (commitDetails.signature !== null ? generateSignatureHtml(commitDetails.signature) : '') },
+			this.getCdvParentsField(commitDetails.parents)
+		);
+
+		return (subject !== '' ? '<div class="cdvSubject">' + textFormatter.format(subject) + '</div>' : '') +
+			(body !== '' ? '<div class="cdvBody">' + textFormatter.format(body) + '</div>' : '') +
+			generateCdvFieldsHtml(fields, avatar);
+	}
+
+	private generateUncommittedChangesSummaryHtml(hash: string) {
+		const commit = this.commits[this.commitLookup[hash]], worktreePath = uncommittedWorktreePath(hash);
+		const fields = [this.getCdvParentsField(commit.parents)];
+		if (worktreePath !== null) fields.unshift({ name: 'Worktree', html: escapeHtml(worktreePath) });
+		return '<div class="cdvSubject">' + escapeHtml(commit.message) + '</div>' + generateCdvFieldsHtml(fields, null);
+	}
+
+	private generateCommitComparisonSummaryHtml(fromHash: string, toHash: string) {
+		const getCommitHtml = (hash: string) => {
+			const message = escapeHtml(this.commits[this.commitLookup[hash]].message);
+			return isUncommitted(hash) ? message : this.generateCdvHashHtml(hash, true) + '<span class="cdvHashSubject">' + message + '</span>';
+		};
+		return '<div class="cdvSubject">Commit Comparison</div>' + generateCdvFieldsHtml([
+			{ name: 'From', html: getCommitHtml(fromHash) },
+			{ name: 'To', html: getCommitHtml(toHash) }
+		], null);
+	}
+
+	private getCdvParentsField(parents: ReadonlyArray<string>): CdvField {
+		return {
+			name: parents.length > 1 ? 'Parents' : 'Parent',
+			html: parents.length > 0 ? parents.map((parent) => this.generateCdvHashHtml(parent, true)).join('') : 'None'
+		};
+	}
+
+	/**
+	 * Generate the HTML of an abbreviated commit hash, with a button that copies the full hash.
+	 * @param hash The full commit hash.
+	 * @param link Should the hash link to the commit (when it's loaded in the Git Graph View).
+	 */
+	private generateCdvHashHtml(hash: string, link: boolean) {
+		const escapedHash = escapeHtml(hash), attrs = 'title="' + escapedHash + '">' + escapeHtml(abbrevCommit(hash)) + '</span>';
+		return '<span class="cdvHash">' +
+			(link && typeof this.commitLookup[hash] === 'number'
+				? '<span class="' + CLASS_INTERNAL_URL + '" data-type="commit" data-value="' + escapedHash + '" tabindex="-1" ' + attrs
+				: '<span ' + attrs) +
+			'<button type="button" class="cdvCopyHash" data-hash="' + escapedHash + '" title="Copy Commit Hash to Clipboard" aria-label="Copy Commit Hash to Clipboard" tabindex="-1">' + SVG_ICONS.copy + '</button></span>';
 	}
 
 	private setCdvHeight(elem: HTMLElement, isDocked: boolean) {
@@ -3736,7 +3780,7 @@ function generateFileTreeLeafHtml(name: string, leaf: FileTreeLeaf, gitFiles: Re
 		const changeTypeMessage = GIT_FILE_CHANGE_TYPES[fileTreeFile.type] + (fileTreeFile.type === GG.GitFileStatus.Renamed ? ' (' + escapeHtml(fileTreeFile.oldFilePath) + ' → ' + escapeHtml(fileTreeFile.newFilePath) + ')' : '');
 		return '<li data-pathseg="' + encodedName + '"><span class="fileTreeFileRecord' + (leaf.index === fileContextMenuOpen ? ' ' + CLASS_CONTEXT_MENU_ACTIVE : '') + '" data-index="' + leaf.index + '"><span class="fileTreeFile' + (diffPossible ? ' gitDiffPossible' : '') + (leaf.reviewed ? '' : ' ' + CLASS_PENDING_REVIEW) + '" title="' + (diffPossible ? 'Click to View Diff' : 'Unable to View Diff' + (fileTreeFile.type !== GG.GitFileStatus.Deleted ? ' (this is a binary file)' : '')) + ' • ' + changeTypeMessage + '"><span class="fileTreeFileIcon">' + SVG_ICONS.file + '</span><span class="gitFileName ' + fileTreeFile.type + '">' + escapedName + '</span></span>' +
 			(initialState.config.enhancedAccessibility ? '<span class="fileTreeFileType" title="' + changeTypeMessage + '">' + fileTreeFile.type + '</span>' : '') +
-			(fileTreeFile.type !== GG.GitFileStatus.Added && fileTreeFile.type !== GG.GitFileStatus.Untracked && fileTreeFile.type !== GG.GitFileStatus.Deleted && textFile ? '<span class="fileTreeFileAddDel">(<span class="fileTreeFileAdd" title="' + fileTreeFile.additions + ' addition' + (fileTreeFile.additions !== 1 ? 's' : '') + '">+' + fileTreeFile.additions + '</span>|<span class="fileTreeFileDel" title="' + fileTreeFile.deletions + ' deletion' + (fileTreeFile.deletions !== 1 ? 's' : '') + '">-' + fileTreeFile.deletions + '</span>)</span>' : '') +
+			(fileTreeFile.type !== GG.GitFileStatus.Added && fileTreeFile.type !== GG.GitFileStatus.Untracked && fileTreeFile.type !== GG.GitFileStatus.Deleted && textFile ? '<span class="fileTreeFileAddDel"><span class="fileTreeFileAdd" title="' + fileTreeFile.additions + ' addition' + (fileTreeFile.additions !== 1 ? 's' : '') + '">+' + fileTreeFile.additions + '</span><span class="fileTreeFileDel" title="' + fileTreeFile.deletions + ' deletion' + (fileTreeFile.deletions !== 1 ? 's' : '') + '">-' + fileTreeFile.deletions + '</span></span>' : '') +
 			(fileTreeFile.newFilePath === lastViewedFile ? '<span id="cdvLastFileViewed" title="Last File Viewed">' + SVG_ICONS.eyeOpen + '</span>' : '') +
 			'<span class="copyGitFile fileTreeFileAction" title="Copy Absolute File Path to Clipboard">' + SVG_ICONS.copy + '</span>' +
 			(fileTreeFile.type !== GG.GitFileStatus.Deleted
@@ -4186,6 +4230,21 @@ function findCommitElemWithId(elems: HTMLCollectionOf<HTMLElement>, id: number |
 		if (findIdStr === elems[i].dataset.id) return elems[i];
 	}
 	return null;
+}
+
+interface CdvField {
+	readonly name: string;
+	readonly html: string;
+}
+
+/**
+ * Generate the HTML of the fields shown below the message in the Commit Details View.
+ * @param fields The fields.
+ * @param avatar The avatar of the author (if available).
+ */
+function generateCdvFieldsHtml(fields: ReadonlyArray<CdvField>, avatar: string | null) {
+	return '<div class="cdvInfo"><dl class="cdvFields">' + fields.map((field) => '<dt>' + field.name + '</dt><dd>' + field.html + '</dd>').join('') + '</dl>' +
+		(avatar !== null ? '<img class="cdvAvatar" src="' + avatar + '" alt="">' : '') + '</div>';
 }
 
 function generateSignatureHtml(signature: GG.GitSignature) {
