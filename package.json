@@ -1633,6 +1633,7 @@
 		"lint": "eslint -c .eslintrc.json --max-warnings 0 --ext .ts ./src ./tests ./web",
 		"package": "vsce package",
 		"package-and-install": "npm run package && node ./.vscode/install-package.js",
+		"preview": "node ./tests/preview/build.js",
 		"test": "jest --verbose",
 		"test-and-report-coverage": "jest --verbose --coverage"
 	},
